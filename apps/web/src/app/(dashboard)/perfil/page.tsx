@@ -31,6 +31,8 @@ export default function MeuPerfilPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [googleStatus, setGoogleStatus] = useState<{ linked: boolean; email: string | null }>({ linked: false, email: null });
+  const [linkingGoogle, setLinkingGoogle] = useState(false);
 
   const [form, setForm] = useState({
     avatar: '',
@@ -83,7 +85,29 @@ export default function MeuPerfilPage() {
 
   useEffect(() => {
     loadProfile();
+    api.get('/auth/google/status').then((response) => setGoogleStatus(response.data)).catch(() => {
+      showToast('Não foi possível verificar o vínculo Google.', 'error');
+    });
+    const googleResult = new URLSearchParams(window.location.search).get('google')
+    if (googleResult === 'linked') {
+      showToast('Conta Google vinculada ao seu passaporte.', 'success');
+      window.history.replaceState({}, '', '/perfil');
+    } else if (googleResult === 'error') {
+      showToast('Não foi possível vincular essa conta Google. Verifique se ela já está vinculada a outro passaporte.', 'error');
+      window.history.replaceState({}, '', '/perfil');
+    }
   }, []);
+
+  const handleLinkGoogle = async () => {
+    setLinkingGoogle(true);
+    try {
+      const response = await api.post('/auth/google/link');
+      window.location.assign(response.data.authorizationUrl);
+    } catch (err: any) {
+      setLinkingGoogle(false);
+      showToast(err.response?.data?.error || 'Não foi possível iniciar o vínculo Google.', 'error');
+    }
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -155,6 +179,20 @@ export default function MeuPerfilPage() {
         >
           Ver Perfil Público
         </Link>
+      </section>
+
+      <section className="flex flex-col gap-4 rounded-sm border border-white/5 bg-graphite p-6 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-sm font-bold uppercase tracking-widest text-white">Conta Google</h2>
+          <p className="mt-2 text-xs text-white/50">
+            {googleStatus.linked ? `Vinculada: ${googleStatus.email}` : 'Vincule uma conta Google para entrar sem substituir seu passaporte.'}
+          </p>
+        </div>
+        {!googleStatus.linked && (
+          <Button type="button" onClick={handleLinkGoogle} isLoading={linkingGoogle} disabled={linkingGoogle} className="bg-white text-obsidian hover:bg-white/90">
+            <span className="text-base font-black text-blue-600">G</span> Vincular Google
+          </Button>
+        )}
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">

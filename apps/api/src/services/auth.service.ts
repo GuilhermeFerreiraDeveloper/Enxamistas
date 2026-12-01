@@ -65,6 +65,13 @@ export class AuthService {
       throw new AppError('Credenciais inválidas', 401, 'INVALID_CREDENTIALS');
     }
 
+    if (user.registrationStatus === 'PENDING') {
+      throw new AppError('Sua candidatura aguarda aprovação da administração.', 403, 'REGISTRATION_PENDING');
+    }
+    if (user.registrationStatus === 'REJECTED') {
+      throw new AppError('Sua candidatura não foi aprovada.', 403, 'REGISTRATION_REJECTED');
+    }
+
     if (user.isSuspended) {
       throw new AppError(
         user.suspendedReason

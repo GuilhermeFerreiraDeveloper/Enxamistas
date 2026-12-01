@@ -11,6 +11,7 @@ async function loadAuthenticatedUser(token: string) {
       id: true,
       passport: true,
       role: true,
+      registrationStatus: true,
       tokenVersion: true,
       isSuspended: true,
       suspendedReason: true,
@@ -49,6 +50,15 @@ export const authMiddleware = async (req: any, res: Response, next: NextFunction
       return res.status(401).json({ error: 'Usuário não encontrado' });
     }
 
+    if (user.registrationStatus !== 'APPROVED') {
+      return res.status(403).json({
+        error: user.registrationStatus === 'PENDING'
+          ? 'Sua candidatura aguarda aprovação da administração.'
+          : 'Sua candidatura não foi aprovada.',
+        code: user.registrationStatus === 'PENDING' ? 'REGISTRATION_PENDING' : 'REGISTRATION_REJECTED',
+      });
+    }
+
     if (user.isSuspended) {
       return res.status(403).json({
         error: user.suspendedReason
@@ -82,7 +92,7 @@ export const optionalAuthMiddleware = async (req: any, _res: Response, next: Nex
 
   try {
     const user = await loadAuthenticatedUser(token);
-    if (user && !user.isSuspended) {
+    if (user && !user.isSuspended && user.registrationStatus === 'APPROVED') {
       req.user = user;
     }
   } catch {

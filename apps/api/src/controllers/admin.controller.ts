@@ -187,6 +187,31 @@ export class AdminController {
     }
   }
 
+  async pendingRegistrations(_req: any, res: Response, next: NextFunction) {
+    try {
+      res.status(200).json(await adminService.listPendingRegistrations());
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async reviewRegistration(req: any, res: Response, next: NextFunction) {
+    try {
+      const status = req.body?.status;
+      if (status !== 'APPROVED' && status !== 'REJECTED') {
+        throw new AppError('Decisão de candidatura inválida.', 400, 'INVALID_REGISTRATION_DECISION');
+      }
+      res.status(200).json(await adminService.reviewRegistration(
+        req.params.userId,
+        status,
+        req.user.id,
+        req.user.role
+      ));
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async auditLogs(req: any, res: Response, next: NextFunction) {
     try {
       const page = parseInt(req.query.page as string, 10) || 1;

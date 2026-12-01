@@ -694,6 +694,46 @@ export class AdminService {
     return this.getSettings();
   }
 
+  async listPendingRegistrations() {
+    return prisma.user.findMany({
+      where: { registrationStatus: 'PENDING' },
+      select: {
+        id: true,
+        passport: true,
+        createdAt: true,
+        registrationStatus: true,
+        profile: { select: { name: true, mainCourse: { select: { id: true, name: true } } } },
+        googleAccounts: { select: { email: true, emailVerified: true } },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  async reviewRegistration(userId: string, status: 'APPROVED' | 'REJECTED', actorUserId: string, actorRole: UserRole) {
+    const target = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, role: true, registrationStatus: true, passport: true },
+    });
+    if (!target || target.registrationStatus !== 'PENDING') {
+      throw new AppError('A candidatura não está mais pendente de revisão.', 409, 'REGISTRATION_NOT_PENDING');
+    }
+    this.assertCanManageTarget(actorRole, target.role as UserRole, 'Você não pode revisar esta candidatura.');
+
+    const result = await prisma.user.updateMany({
+      where: { id: userId, registrationStatus: 'PENDING' },
+      data: { registrationStatus: status, ...(status === 'APPROVED' ? {} : { tokenVersion: { increment: 1 } }) },
+    });
+    if (result.count !== 1) {
+      throw new AppError('A candidatura foi revisada por outra pessoa.', 409, 'REGISTRATION_NOT_PENDING');
+    }
+
+    await AuditService.log(actorUserId, `ADMIN_REGISTRATION_${status}`, 'User', {
+      targetUserId: userId,
+      passport: target.passport,
+    });
+    return { id: userId, registrationStatus: status };
+  }
+
   async getAuditLogs(page = 1, limit = 30) {
     const skip = (Math.max(1, page) - 1) * limit;
     const [items, total] = await prisma.$transaction([

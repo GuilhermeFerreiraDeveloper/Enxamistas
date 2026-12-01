@@ -19,22 +19,42 @@ enum UserRole {
   CONVIDADO
 }
 
+enum RegistrationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 model User {
-  id              String               @id @default(uuid())
-  passport        String               @unique
-  password        String
-  role            UserRole             @default(CONVIDADO)
-  tokenVersion    Int                  @default(0)
-  isSuspended     Boolean              @default(false)
-  suspendedAt     DateTime?
-  suspendedReason String?
-  createdAt       DateTime             @default(now())
-  updatedAt       DateTime             @updatedAt
-  profile         Profile?
-  auditLogs       AuditLog[]
-  userRoles       UserRoleAssignment[]
+  id                 String             @id @default(uuid())
+  passport           String             @unique
+  password           String
+  role               UserRole           @default(CONVIDADO)
+  registrationStatus RegistrationStatus @default(APPROVED)
+  tokenVersion       Int                @default(0)
+  isSuspended        Boolean            @default(false)
+  suspendedAt        DateTime?
+  suspendedReason    String?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  profile            Profile?
+  auditLogs          AuditLog[]
+  userRoles          UserRoleAssignment[]
+  googleAccounts     GoogleAccount[]
 
   @@index([role, isSuspended])
+  @@index([registrationStatus, createdAt])
+}
+
+model GoogleAccount {
+  id            String   @id @default(uuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  googleSubject String   @unique
+  email         String
+  emailVerified Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 }
 
 model Role {

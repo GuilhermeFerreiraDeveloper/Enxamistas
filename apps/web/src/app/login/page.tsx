@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ShieldCheck, ArrowLeft, Loader2 } from 'lucide-react'
 import { useForm } from 'react-hook-form'
@@ -13,7 +13,19 @@ import { Input } from '@/components/ui/Input'
 export default function LoginPage() {
   const { login } = useAuth()
   const [error, setError] = useState<string | null>(null)
+  const [googleMessage, setGoogleMessage] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
+
+  useEffect(() => {
+    const result = new URLSearchParams(window.location.search).get('google')
+    const messages: Record<string, string> = {
+      pending: 'Sua candidatura está aguardando aprovação da administração.',
+      rejected: 'Sua candidatura não foi aprovada. Fale com a administração para mais informações.',
+      unlinked: 'Esta conta Google ainda não está vinculada a um passaporte. Entre com passaporte e senha e vincule-a no perfil.',
+      error: 'Não foi possível concluir o acesso com Google. Tente novamente.',
+    }
+    setGoogleMessage(result ? messages[result] || null : null)
+  }, [])
 
   const {
     register,
@@ -81,6 +93,19 @@ export default function LoginPage() {
             <h1 className="text-4xl font-bold text-white tracking-tight">Portal de Acesso</h1>
             <p className="text-white/40 font-medium tracking-wide">Identifique-se para prosseguir à colmeia.</p>
           </div>
+
+          {googleMessage && (
+            <div className="rounded-sm border border-royal-gold/20 bg-royal-gold/5 p-4 text-xs text-royal-gold">{googleMessage}</div>
+          )}
+
+          <a
+            href="/api/auth/google?intent=login"
+            className="flex w-full items-center justify-center gap-3 rounded-sm border border-white/15 bg-white px-5 py-3 text-xs font-bold tracking-wide text-obsidian transition hover:bg-white/90"
+          >
+            <span className="text-base font-black text-blue-600">G</span>
+            Entrar com Google
+          </a>
+          <div className="flex items-center gap-4 text-[10px] uppercase tracking-widest text-white/25"><span className="h-px flex-1 bg-white/10" />ou passaporte<span className="h-px flex-1 bg-white/10" /></div>
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-8">
             {error && (

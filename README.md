@@ -239,7 +239,16 @@ A API registra os endpoints sob `/api`. O mesmo router também é disponibilizad
 
 Acesso público/autenticado varia conforme o endpoint; algumas rotas aceitam autenticação opcional. Consulte os middlewares e `apps/api/src/routes/` antes de integrar um novo cliente.
 
-O login verifica senha com Argon2 e retorna JWT em cookie `HttpOnly` com validade de sete dias. Em produção, o cookie é `Secure` e `SameSite=None`. A web usa `withCredentials` e, para chamadas Axios do navegador, o rewrite do Next.js encaminha `/api/*` ao Render como same-origin. A variável `NEXT_PUBLIC_API_URL` é necessária no build/deploy da web para configurar esse destino. `FRONTEND_URL` na API continua precisando permitir a origem do site para as chamadas diretas que dependem de CORS.
+O login por passaporte verifica senha com Argon2 e retorna JWT em cookie `HttpOnly` com validade de sete dias. Em produção, o cookie é `Secure` e `SameSite=None`. A web usa `withCredentials` e, para chamadas Axios do navegador, o rewrite do Next.js encaminha `/api/*` ao Render como same-origin. A variável `NEXT_PUBLIC_API_URL` é necessária no build/deploy da web para configurar esse destino. `FRONTEND_URL` na API continua precisando permitir a origem do site para as chamadas diretas que dependem de CORS.
+
+### Login e vínculo com Google
+
+- O membro pode vincular uma única conta Google ao passaporte em **Perfil → Conta Google**, depois de entrar com as credenciais Enxamistas existentes. O vínculo usa o identificador estável do Google; e-mails iguais não vinculam contas automaticamente.
+- **Entrar com Google** só autentica uma conta já vinculada a um passaporte.
+- Um novo candidato pode iniciar o cadastro com Google, mas ainda precisa preencher nome, passaporte, senha e curso principal. A candidatura permanece bloqueada até a aprovação em **Admin → Candidaturas**.
+- Configure no Google Cloud um OAuth Client ID do tipo Web. Adicione a origem pública do site como Authorized JavaScript origin e `https://SEU-DOMINIO/api/auth/google/callback` como Authorized redirect URI. O callback precisa ser a origem pública do site, pois o rewrite `/api` do Next encaminha a resposta da API mantendo os cookies na origem do portal.
+- No Render, configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `GOOGLE_REDIRECT_URI` (idêntico ao Authorized redirect URI), além de `FRONTEND_URL`. Para desenvolvimento local, o callback do `.env.example` passa pelo Next em `http://localhost:3000/api/auth/google/callback`.
+- A migration `20261201000000_google_oauth_registration_review` deve ser aplicada antes de publicar a nova versão da API.
 
 Uma conta pode autenticar em navegadores/dispositivos diferentes: o projeto não mantém um registro de sessões por dispositivo que invalide automaticamente os outros logins. Cada navegador armazena seu próprio cookie. Logout remove o cookie daquele cliente; não é um mecanismo de revogação global de todos os JWTs já emitidos.
 

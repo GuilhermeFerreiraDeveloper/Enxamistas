@@ -17,6 +17,7 @@ export default function RegisterPage() {
   const [error, setError] = useState<string | null>(null)
   const [coursesError, setCoursesError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
+  const [googleSignupReady, setGoogleSignupReady] = useState(false)
   const [courses, setCourses] = useState<{ id: string; name: string }[]>([])
 
   const {
@@ -28,6 +29,9 @@ export default function RegisterPage() {
   })
 
   useEffect(() => {
+    const googleResult = new URLSearchParams(window.location.search).get('google')
+    setGoogleSignupReady(googleResult === 'ready')
+    if (googleResult === 'error') setError('Não foi possível validar sua conta Google. Tente novamente.')
     const fetchCourses = async () => {
       try {
         const response = await api.get('/courses')
@@ -46,6 +50,11 @@ export default function RegisterPage() {
     setError(null)
 
     try {
+      if (googleSignupReady) {
+        await api.post('/auth/google/register', data)
+        window.location.assign('/login?google=pending')
+        return
+      }
       await registerUser(data)
     } catch (err: any) {
       setError(err.response?.data?.error || err.message || 'Ocorreu um erro ao processar sua candidatura.')
@@ -99,6 +108,21 @@ export default function RegisterPage() {
             <h1 className="text-4xl font-bold text-white tracking-tight">Formulário de Ingresso</h1>
             <p className="text-white/40 font-medium tracking-wide">Inicie seu processo de recrutamento na organização.</p>
           </div>
+
+          {!googleSignupReady && (
+            <a
+              href="/api/auth/google?intent=signup"
+              className="flex w-full items-center justify-center gap-3 rounded-sm border border-white/15 bg-white px-5 py-3 text-xs font-bold tracking-wide text-obsidian transition hover:bg-white/90"
+            >
+              <span className="text-base font-black text-blue-600">G</span>
+              Começar candidatura com Google
+            </a>
+          )}
+          {googleSignupReady && (
+            <div className="rounded-sm border border-royal-gold/20 bg-royal-gold/5 p-4 text-xs text-royal-gold">
+              Google verificado. Preencha os dados e o passaporte; sua candidatura só terá acesso após aprovação da administração.
+            </div>
+          )}
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-8">
             {error && (

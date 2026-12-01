@@ -10,6 +10,12 @@ const controller = new AdminController();
 router.use(authMiddleware, permissionMiddleware('admin.access', UserRole.ABELHA_PRINCESA));
 
 router.get('/metrics', controller.metrics);
+router.get('/registrations/pending', controller.pendingRegistrations);
+router.put(
+  '/members/:userId/registration',
+  permissionMiddleware('members.moderate', UserRole.ABELHA_PRINCESA),
+  controller.reviewRegistration
+);
 router.get('/members', controller.listMembers);
 router.put('/members/:userId', controller.updateMember);
 router.put(

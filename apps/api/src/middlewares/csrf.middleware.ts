@@ -4,7 +4,9 @@ import { env } from '../config/env';
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 export function csrfMiddleware(req: Request, res: Response, next: NextFunction) {
-  if (env.NODE_ENV !== 'production' || !MUTATING_METHODS.has(req.method) || !req.cookies?.token) {
+  const hasSessionCookie = Boolean(req.cookies?.token);
+  const hasGoogleSignupCookie = Boolean(req.cookies?.google_signup_ticket);
+  if (env.NODE_ENV !== 'production' || !MUTATING_METHODS.has(req.method) || (!hasSessionCookie && !hasGoogleSignupCookie)) {
     return next();
   }
 

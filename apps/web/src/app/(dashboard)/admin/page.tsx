@@ -24,7 +24,7 @@ import { RoleBadge } from '@/components/ui/RoleBadge';
 import { RoleHierarchy, RoleLabels, UserRole } from '@enxamistas/shared';
 import { safeHref } from '@/lib/utils';
 
-type AdminTab = 'METRICS' | 'MEMBERS' | 'RBAC' | 'MODERATION' | 'PROOFS_KEYS' | 'SETTINGS_LOGS' | 'RADIO';
+type AdminTab = 'METRICS' | 'MEMBERS' | 'RBAC' | 'MODERATION' | 'REGISTRATIONS' | 'PROOFS_KEYS' | 'SETTINGS_LOGS' | 'RADIO';
 
 export default function AdminPage() {
   const { user } = useAuth();
@@ -52,6 +52,7 @@ export default function AdminPage() {
   const [newRoleForm, setNewRoleForm] = useState({ code: '', name: '', level: 30, description: '' });
   const [radioRequests, setRadioRequests] = useState<any[]>([]);
   const [radioLibrary, setRadioLibrary] = useState<any[]>([]);
+  const [pendingRegistrations, setPendingRegistrations] = useState<any[]>([]);
   const [selectedRadioFiles, setSelectedRadioFiles] = useState<Record<string, string>>({});
   const [radioMusicPassport, setRadioMusicPassport] = useState('');
   const [radioMusicFile, setRadioMusicFile] = useState<File | null>(null);
@@ -83,6 +84,9 @@ export default function AdminPage() {
       } else if (activeTab === 'MODERATION') {
         const res = await api.get('/admin/reports');
         setReports(Array.isArray(res.data) ? res.data : []);
+      } else if (activeTab === 'REGISTRATIONS') {
+        const res = await api.get('/admin/registrations/pending');
+        setPendingRegistrations(Array.isArray(res.data) ? res.data : []);
       } else if (activeTab === 'PROOFS_KEYS') {
         const [pRes, kRes] = await Promise.all([
           api.get('/admin/proofs/pending'),
@@ -387,6 +391,16 @@ export default function AdminPage() {
     }
   };
 
+  const handleReviewRegistration = async (userId: string, status: 'APPROVED' | 'REJECTED') => {
+    try {
+      await api.put(`/admin/members/${userId}/registration`, { status });
+      setPendingRegistrations((current) => current.filter((application) => application.id !== userId));
+      showToast(status === 'APPROVED' ? 'Candidatura aprovada; o passaporte já pode acessar o portal.' : 'Candidatura recusada.', 'success');
+    } catch (err: any) {
+      showToast(err.response?.data?.error || 'Não foi possível revisar a candidatura.', 'error');
+    }
+  };
+
   const handleValidateProof = async (proofId: string, status: 'VALIDATED' | 'REJECTED') => {
     try {
       await api.post(`/academic/proofs/${proofId}/validate`, {
@@ -427,6 +441,7 @@ export default function AdminPage() {
           { k: 'MEMBERS', l: 'Membros & Cargos', icon: Users },
           { k: 'RBAC', l: 'RBAC & Permissões', icon: KeyRound },
           { k: 'MODERATION', l: 'Denúncias', icon: AlertTriangle },
+          { k: 'REGISTRATIONS', l: 'Candidaturas', icon: Users },
           { k: 'PROOFS_KEYS', l: 'Comprovantes & Chaves', icon: CheckCircle2 },
           { k: 'RADIO', l: 'Músicas', icon: Radio },
           { k: 'SETTINGS_LOGS', l: 'Configurações & Auditoria', icon: Settings },
@@ -445,6 +460,34 @@ export default function AdminPage() {
           </button>
         ))}
       </div>
+
+      {tab === 'REGISTRATIONS' && (
+        <section className="space-y-4">
+          <div>
+            <h2 className="text-sm font-bold uppercase tracking-widest text-royal-gold">Candidaturas aguardando aprovação</h2>
+            <p className="mt-1 text-xs text-white/40">Aprove somente após conferir as informações e o passaporte informado.</p>
+          </div>
+          {pendingRegistrations.length === 0 ? (
+            <p className="rounded-sm border border-white/5 bg-graphite p-8 text-center text-xs text-white/40">Não há candidaturas pendentes.</p>
+          ) : pendingRegistrations.map((application) => (
+            <article key={application.id} className="flex flex-col gap-4 rounded-sm border border-white/5 bg-graphite p-5 md:flex-row md:items-center md:justify-between">
+              <div className="space-y-1 text-xs">
+                <p className="font-bold text-white">{application.profile?.name || 'Nome não informado'} <span className="text-royal-gold">#{application.passport}</span></p>
+                <p className="text-white/50">Google: {application.googleAccounts?.[0]?.email || 'Não vinculado'}</p>
+                <p className="text-white/40">Curso: {application.profile?.mainCourse?.name || 'Não informado'} · Enviada: {new Date(application.createdAt).toLocaleDateString('pt-BR')}</p>
+              </div>
+              <div className="flex gap-2">
+                <Button type="button" size="sm" onClick={() => handleReviewRegistration(application.id, 'APPROVED')}>
+                  <CheckCircle2 size={13} /> Aprovar
+                </Button>
+                <Button type="button" size="sm" variant="secondary" onClick={() => handleReviewRegistration(application.id, 'REJECTED')}>
+                  <XCircle size={13} /> Recusar
+                </Button>
+              </div>
+            </article>
+          ))}
+        </section>
+      )}
 
       {tab === 'METRICS' && metrics && (
         <div className="space-y-8">

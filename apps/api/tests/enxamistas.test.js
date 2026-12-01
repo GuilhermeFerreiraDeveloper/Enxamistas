@@ -9,6 +9,7 @@ const { createHmac } = require('node:crypto');
 const shared = require('@enxamistas/shared');
 const { prisma } = require('../dist/lib/prisma.js');
 const { AuthService } = require('../dist/services/auth.service.js');
+const { GoogleAuthService } = require('../dist/services/google-auth.service.js');
 const { AdminService } = require('../dist/services/admin.service.js');
 const { AcademicService } = require('../dist/services/academic.service.js');
 const { EventService } = require('../dist/services/event.service.js');
@@ -1071,6 +1072,125 @@ describe('Enxamistas Critical Suite', () => {
     assert.deepEqual(parseCookies('token=%E0%A4%A; theme=dark'), { theme: 'dark' });
   });
 
+  it('Blocks password login until a Google applicant is approved', async () => {
+    const originalFindUnique = prisma.user.findUnique;
+    prisma.user.findUnique = async () => ({
+      id: 'pending-google-user',
+      passport: 'bee-101',
+      registrationStatus: 'PENDING',
+      isSuspended: false,
+    });
+    try {
+      await assert.rejects(
+        () => authService.login({ passport: 'bee-101', password: 'a-valid-password' }),
+        (error) => error.code === 'REGISTRATION_PENDING'
+      );
+    } finally {
+      prisma.user.findUnique = originalFindUnique;
+    }
+  });
+
+  it('Creates Google registrations as pending applications with the submitted passport and course', async () => {
+    const originals = {
+      userFind: prisma.user.findUnique,
+      googleFind: prisma.googleAccount.findUnique,
+      courseFind: prisma.course.findUnique,
+      userCreate: prisma.user.create,
+    };
+    let createArgs;
+    prisma.user.findUnique = async () => null;
+    prisma.googleAccount.findUnique = async () => null;
+    prisma.course.findUnique = async () => ({ id: 'course-main' });
+    prisma.user.create = async (args) => { createArgs = args; return { id: 'new-google-user', passport: args.data.passport }; };
+    const ticket = jwt.sign({
+      purpose: 'google_signup',
+      googleSubject: 'google-subject-1',
+      email: 'member@example.com',
+      name: 'Google Member',
+      emailVerified: true,
+    }, env.JWT_SECRET, { expiresIn: '15m' });
+    try {
+      const result = await new GoogleAuthService().registerWithGoogle({
+        name: 'Google Member',
+        passport: 'bee-202',
+        password: 'strong-password-123',
+        mainCourseId: 'course-main',
+      }, ticket);
+      assert.match(result.message, /aprovação/);
+      assert.equal(createArgs.data.passport, 'bee-202');
+      assert.equal(createArgs.data.registrationStatus, 'PENDING');
+      assert.equal(createArgs.data.googleAccounts.create.googleSubject, 'google-subject-1');
+      assert.equal(createArgs.data.profile.create.mainCourseId, 'course-main');
+    } finally {
+      prisma.user.findUnique = originals.userFind;
+      prisma.googleAccount.findUnique = originals.googleFind;
+      prisma.course.findUnique = originals.courseFind;
+      prisma.user.create = originals.userCreate;
+    }
+  });
+
+  it('Allows staff to approve a pending registration once and audits the decision', async () => {
+    const originals = { userFind: prisma.user.findUnique, updateMany: prisma.user.updateMany };
+    let updateArgs;
+    let registrationStatus = 'PENDING';
+    prisma.user.findUnique = async () => ({
+      id: 'pending-user',
+      role: shared.UserRole.CONVIDADO,
+      registrationStatus,
+      passport: 'bee-203',
+    });
+    prisma.user.updateMany = async (args) => {
+      updateArgs = args;
+      if (registrationStatus !== 'PENDING') return { count: 0 };
+      registrationStatus = args.data.registrationStatus;
+      return { count: 1 };
+    };
+    try {
+      const result = await adminService.reviewRegistration(
+        'pending-user',
+        'APPROVED',
+        'staff-user',
+        shared.UserRole.STAFF_ZANGAO
+      );
+      assert.deepEqual(updateArgs.where, { id: 'pending-user', registrationStatus: 'PENDING' });
+      assert.equal(result.registrationStatus, 'APPROVED');
+      await assert.rejects(
+        () => adminService.reviewRegistration('pending-user', 'REJECTED', 'staff-user', shared.UserRole.STAFF_ZANGAO),
+        (error) => error.code === 'REGISTRATION_NOT_PENDING'
+      );
+    } finally {
+      prisma.user.findUnique = originals.userFind;
+      prisma.user.updateMany = originals.updateMany;
+    }
+  });
+
+  it('Signs Google OAuth state and rejects callbacks with a mismatched state cookie', async () => {
+    const originalGoogleConfig = {
+      clientId: env.GOOGLE_CLIENT_ID,
+      clientSecret: env.GOOGLE_CLIENT_SECRET,
+      redirectUri: env.GOOGLE_REDIRECT_URI,
+    };
+    env.GOOGLE_CLIENT_ID = 'google-client-id-for-test';
+    env.GOOGLE_CLIENT_SECRET = 'google-client-secret-for-test';
+    env.GOOGLE_REDIRECT_URI = 'https://portal.example/api/auth/google/callback';
+    try {
+      const googleAuthService = new GoogleAuthService();
+      const authorization = googleAuthService.beginAuthorization('signup');
+      const url = new URL(authorization.authorizationUrl);
+      assert.equal(url.origin, 'https://accounts.google.com');
+      assert.equal(url.searchParams.get('redirect_uri'), env.GOOGLE_REDIRECT_URI);
+      assert.equal(jwt.verify(authorization.state, env.JWT_SECRET).intent, 'signup');
+      await assert.rejects(
+        () => googleAuthService.completeAuthorization('code', authorization.state, 'different-state'),
+        (error) => error.code === 'GOOGLE_STATE_INVALID'
+      );
+    } finally {
+      env.GOOGLE_CLIENT_ID = originalGoogleConfig.clientId;
+      env.GOOGLE_CLIENT_SECRET = originalGoogleConfig.clientSecret;
+      env.GOOGLE_REDIRECT_URI = originalGoogleConfig.redirectUri;
+    }
+  });
+
   it('Rejects stale JWT token versions and enforces production CSRF origins', async () => {
     const originalFindUnique = prisma.user.findUnique;
     const previousNodeEnv = env.NODE_ENV;
@@ -1096,6 +1216,14 @@ describe('Enxamistas Critical Suite', () => {
         () => { csrfPassed = true; }
       );
       assert.equal(csrfStatus, 403);
+      assert.equal(csrfPassed, false);
+      let googleSignupCsrfStatus = null;
+      csrfMiddleware(
+        { method: 'POST', cookies: { google_signup_ticket: 'present' }, get: (name) => name === 'origin' ? 'https://evil.example' : undefined },
+        { status(code) { googleSignupCsrfStatus = code; return { json() {} }; } },
+        () => { csrfPassed = true; }
+      );
+      assert.equal(googleSignupCsrfStatus, 403);
       assert.equal(csrfPassed, false);
       const trustedOrigin = new URL(env.FRONTEND_URL.split(',')[0]).origin;
       let trustedRequestPassed = false;
