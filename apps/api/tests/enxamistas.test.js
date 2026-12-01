@@ -473,7 +473,7 @@ describe('Enxamistas Critical Suite', () => {
     );
   });
 
-  it('AuthService hashes password with Argon2, assigns CONVIDADO default, and blocks suspended user on login', async () => {
+  it('AuthService hashes passwords, creates pending applications, and blocks login until approval', async () => {
     let createdPayload = null;
     prisma.user.findUnique = async () => null;
     prisma.course.findUnique = async () => ({ id: 'c1', name: 'Espionagem' });
@@ -482,7 +482,7 @@ describe('Enxamistas Critical Suite', () => {
       return { id: 'u2', passport: args.data.passport, role: 'CONVIDADO', profile: { id: 'p2' } };
     };
 
-    const token = await authService.register({
+    const result = await authService.register({
       name: 'New Recruit',
       passport: '200',
       password: 'secretPassword',
@@ -490,7 +490,9 @@ describe('Enxamistas Critical Suite', () => {
       mainCourseId: 'c1',
     });
 
-    assert.ok(token.length > 10);
+    assert.match(result.message, /aprovação/);
+    assert.equal(Object.hasOwn(result, 'token'), false);
+    assert.equal(createdPayload.registrationStatus, 'PENDING');
     assert.notEqual(createdPayload.password, 'secretPassword');
     assert.ok(createdPayload.password.startsWith('$argon2'));
     assert.equal(createdPayload.profile.create.dateOfBirth.toISOString(), '1995-08-25T00:00:00.000Z');
@@ -502,10 +504,23 @@ describe('Enxamistas Critical Suite', () => {
       id: 'u2',
       passport: '200',
       password: hash,
+      registrationStatus: 'PENDING',
       isSuspended: true,
       suspendedReason: 'Conduta inadequada',
     });
 
+    await assert.rejects(
+      () => authService.login({ passport: '200', password: 'secretPassword' }),
+      (error) => error.code === 'REGISTRATION_PENDING'
+    );
+    prisma.user.findUnique = async () => ({
+      id: 'u2',
+      passport: '200',
+      password: hash,
+      registrationStatus: 'APPROVED',
+      isSuspended: true,
+      suspendedReason: 'Conduta inadequada',
+    });
     await assert.rejects(
       () => authService.login({ passport: '200', password: 'secretPassword' }),
       /Conta suspensa/

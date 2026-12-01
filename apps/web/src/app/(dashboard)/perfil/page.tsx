@@ -223,7 +223,7 @@ export default function MeuPerfilPage() {
             </div>
             <p className="text-[10px] text-white/30 uppercase tracking-widest flex items-center gap-1.5">
               <Shield size={12} className="text-royal-gold" />
-              Nome, passaporte, cargo, curso principal e medalhas são protegidos contra edição direta.
+              Nome e passaporte identificam seu personagem; os dados da conta protegem seu acesso ao site.
             </p>
           </div>
         </div>
@@ -319,7 +319,7 @@ export default function MeuPerfilPage() {
                     }));
                   }}
                 />
-                <p className="mt-2 text-[10px] text-white/40">A data fica visível apenas para você. O signo é atualizado automaticamente.</p>
+                <p className="mt-2 text-[10px] text-white/40">A data fica visível apenas para você e não é publicada no perfil. O signo é atualizado automaticamente.</p>
               </div>
               <div className="space-y-2">
                 <label htmlFor="profile-zodiac" className="block text-[10px] font-bold uppercase tracking-[0.2em] text-white/40">Signo</label>

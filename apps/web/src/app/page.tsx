@@ -62,12 +62,16 @@ interface PublicPortalData {
 export default function Home() {
   const [data, setData] = useState<PublicPortalData | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [publicDataError, setPublicDataError] = useState(false);
 
   useEffect(() => {
     api
       .get('/institutional/public')
       .then((res) => setData(res.data))
-      .catch(() => setData(null))
+      .catch(() => {
+        setData(null);
+        setPublicDataError(true);
+      })
       .finally(() => setLoaded(true));
   }, []);
 
@@ -362,7 +366,7 @@ export default function Home() {
               </div>
             ) : (
               <div className="bg-graphite/40 border border-white/5 p-8 rounded-sm text-sm text-white/50">
-                Nenhum evento público agendado no momento. Membros autenticados visualizam a agenda completa no painel.
+                {!loaded ? 'Carregando os eventos publicados...' : publicDataError ? 'Não foi possível carregar a agenda pública agora.' : 'Nenhum evento público foi agendado no momento. Membros autenticados podem consultar a agenda completa no painel.'}
               </div>
             )}
           </div>
@@ -379,27 +383,7 @@ export default function Home() {
               </Link>
             </div>
             <div className="space-y-4">
-              {(data?.mansions?.length
-                ? data.mansions
-                : [
-                    {
-                      id: '1',
-                      slug: 'mansao-real',
-                      name: 'Mansão Real',
-                      location: 'Roxwood',
-                      typeLabel: 'SEDE PRINCIPAL',
-                      description: 'Casa-mãe da fraternidade para reuniões, estudos e convivência da colmeia.',
-                    },
-                    {
-                      id: '2',
-                      slug: 'refugio-da-montanha',
-                      name: 'Refúgio da Montanha',
-                      location: 'Arredores de Roxwood',
-                      typeLabel: 'RETIRO & PROJETOS',
-                      description: 'Espaço dedicado a oficinas, integração e atividades comunitárias.',
-                    },
-                  ]
-              ).map((m) => (
+              {data?.mansions?.length ? data.mansions.map((m) => (
                 <Link
                   key={m.id}
                   href={m.slug ? `/mansoes/${m.slug}` : '/mansoes'}
@@ -414,7 +398,11 @@ export default function Home() {
                   <h3 className="text-base font-bold text-white">{m.name}</h3>
                   <p className="text-xs text-white/50 mt-1 line-clamp-2">{m.description}</p>
                 </Link>
-              ))}
+              )) : (
+                <div className="bg-graphite/40 border border-white/5 p-8 rounded-sm text-sm text-white/50">
+                  {!loaded ? 'Carregando os espaços publicados pela Colmeia...' : publicDataError ? 'Não foi possível carregar a galeria de mansões agora.' : 'A liderança ainda não publicou mansões para a galeria.'}
+                </div>
+              )}
             </div>
           </div>
         </div>

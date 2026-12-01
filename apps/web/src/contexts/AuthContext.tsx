@@ -90,11 +90,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const registerUser = async (data: any) => {
     await api.post('/auth/register', data);
-    const loaded = await refreshUser();
-    if (!loaded) {
-      throw new Error('Sessão não pôde ser confirmada após o cadastro.');
-    }
-    router.push('/dashboard');
+    router.push('/cadastro/aguardando');
   };
 
   const logout = async () => {

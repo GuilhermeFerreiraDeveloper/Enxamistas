@@ -30,6 +30,7 @@ export class AuthService {
       data: {
         passport: data.passport,
         password: hashedPassword,
+        registrationStatus: 'PENDING',
         profile: {
           create: {
             name: data.name,
@@ -55,7 +56,7 @@ export class AuthService {
       mainCourseId: data.mainCourseId,
     });
 
-    return this.generateToken(user.id, user.tokenVersion ?? 0);
+    return { message: 'Candidatura enviada para aprovação da administração.' };
   }
 
   async login(data: LoginInput) {

@@ -89,6 +89,7 @@ export default function DashboardPage() {
   ];
 
   const profileName = user?.profile?.name || 'Membro';
+  const currentCycleLabel = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(new Date());
 
   return (
     <div className="space-y-10 pb-20">
@@ -103,11 +104,11 @@ export default function DashboardPage() {
               {user?.role && <RoleBadge role={user.role} />}
             </div>
             <h1 className="text-3xl md:text-5xl font-bold text-white leading-tight tracking-tight">
-              Bem-vindo à Elite, <br />
+              Bem-vindo à Colmeia, <br />
               <span className="text-royal-gold text-glow-gold italic font-serif">{profileName}</span>
             </h1>
             <p className="text-white/50 text-sm">
-              Passaporte #{user?.passport} • Acompanhe suas disciplinas, avisos e eventos oficiais.
+              Personagem: passaporte #{user?.passport} • Acompanhe cursos, avisos, eventos e sua comunidade.
             </p>
           </div>
           <div className="shrink-0 flex flex-wrap gap-3">
@@ -130,6 +131,33 @@ export default function DashboardPage() {
           <span>{dataError}</span>
         </div>
       )}
+
+      <section className="rounded-sm border border-royal-gold/20 bg-graphite p-6 md:p-8">
+        <div className="max-w-3xl">
+          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-royal-gold">Ciclo de participação · {currentCycleLabel}</p>
+          <h2 className="mt-2 text-xl font-bold text-white">Seu lugar na Colmeia se constrói participando.</h2>
+          <p className="mt-2 text-sm leading-6 text-white/50">
+            A cada mês, retome este ciclo: conheça os cursos, acompanhe a agenda e complete seu perfil. O guia não cria pontos nem inventa progresso; matrículas, presenças e conquistas são registradas nas áreas correspondentes.
+          </p>
+        </div>
+        <div className="mt-6 grid gap-3 md:grid-cols-3">
+          <Link href="/perfil" className="group rounded-sm border border-white/10 bg-obsidian p-4 hover:border-royal-gold/40">
+            <span className="text-[10px] font-bold uppercase tracking-widest text-royal-gold">01 · Apresente-se</span>
+            <p className="mt-2 text-sm font-bold text-white">Complete seu perfil</p>
+            <p className="mt-1 text-xs text-white/45">Conte à comunidade quem é seu personagem.</p>
+          </Link>
+          <Link href="/cursos" className="group rounded-sm border border-white/10 bg-obsidian p-4 hover:border-royal-gold/40">
+            <span className="text-[10px] font-bold uppercase tracking-widest text-royal-gold">02 · Aprenda</span>
+            <p className="mt-2 text-sm font-bold text-white">Explore a formação</p>
+            <p className="mt-1 text-xs text-white/45">Acompanhe suas matrículas e cursos.</p>
+          </Link>
+          <Link href="/eventos" className="group rounded-sm border border-white/10 bg-obsidian p-4 hover:border-royal-gold/40">
+            <span className="text-[10px] font-bold uppercase tracking-widest text-royal-gold">03 · Participe</span>
+            <p className="mt-2 text-sm font-bold text-white">Encontre a comunidade</p>
+            <p className="mt-1 text-xs text-white/45">Veja a agenda e participe dos encontros.</p>
+          </Link>
+        </div>
+      </section>
 
       {/* Stats Grid */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">

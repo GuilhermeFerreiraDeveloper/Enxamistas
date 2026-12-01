@@ -55,7 +55,7 @@ export default function RegisterPage() {
     try {
       if (googleSignupReady) {
         await api.post('/auth/google/register', data)
-        window.location.assign('/login?google=pending')
+        window.location.assign('/cadastro/aguardando?via=google')
         return
       }
       await registerUser(data)
@@ -108,8 +108,8 @@ export default function RegisterPage() {
               <ShieldCheck size={12} className="text-royal-gold" />
               <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-royal-gold">Entrada na Colmeia</span>
             </div>
-            <h1 className="text-4xl font-bold text-white tracking-tight">Crie seu acesso</h1>
-            <p className="text-white/50 font-medium leading-relaxed">Uma experiência de fraternidade e roleplay em Roxwood, no universo de GTA RP. Informe seu passaporte, data de nascimento e curso principal para começar como Convidado.</p>
+            <h1 className="text-4xl font-bold text-white tracking-tight">Apresente sua candidatura</h1>
+            <p className="text-white/50 font-medium leading-relaxed">Entre para uma fraternidade de roleplay em Roxwood, no universo de GTA RP. Nome e passaporte identificam seu personagem; senha e Google protegem sua conta no site. Todo cadastro aguarda aprovação da administração antes do primeiro acesso.</p>
           </div>
 
           {!googleSignupReady && (
@@ -118,12 +118,12 @@ export default function RegisterPage() {
               className="flex w-full items-center justify-center gap-3 rounded-sm border border-white/15 bg-white px-5 py-3 text-xs font-bold tracking-wide text-obsidian transition hover:bg-white/90"
             >
               <span className="text-base font-black text-blue-600">G</span>
-              Começar candidatura com Google
+              Candidatar-se com Google
             </a>
           )}
           {googleSignupReady && (
             <div className="rounded-sm border border-royal-gold/20 bg-royal-gold/5 p-4 text-xs text-royal-gold">
-              Google verificado. Preencha os dados e o passaporte; sua candidatura só terá acesso após aprovação da administração.
+              Google verificado. Preencha os dados do personagem e envie a candidatura. O acesso ao portal será liberado após aprovação da administração.
             </div>
           )}
 
@@ -144,8 +144,8 @@ export default function RegisterPage() {
               />
 
               <Input
-                label="PASSAPORTE"
-                placeholder="SEU ID DE CIDADÃO"
+                label="PASSAPORTE DO PERSONAGEM"
+                placeholder="SEU ID DE CIDADÃO EM ROXWOOD"
                 {...register('passport')}
                 error={errors.passport?.message}
                 className="bg-white/5 border-white/10 text-white placeholder:text-white/10 uppercase tracking-widest text-xs"
@@ -153,7 +153,7 @@ export default function RegisterPage() {
 
               <div>
                 <Input
-                  label="DATA DE NASCIMENTO"
+                  label="DATA DE NASCIMENTO (PRIVADA)"
                   type="date"
                   max={new Date().toISOString().slice(0, 10)}
                   {...register('dateOfBirth')}
@@ -161,7 +161,7 @@ export default function RegisterPage() {
                   className="bg-white/5 border-white/10 text-white text-xs"
                 />
                 <p className="mt-2 text-[10px] text-white/50" aria-live="polite">
-                  {zodiacSign ? `Seu signo: ${zodiacSign}` : 'Seu signo será definido automaticamente pela data.'}
+                  {zodiacSign ? `Seu signo: ${zodiacSign}. A data não será exibida no perfil público.` : 'A data não será exibida no perfil público; o signo será definido automaticamente.'}
                 </p>
               </div>
 
