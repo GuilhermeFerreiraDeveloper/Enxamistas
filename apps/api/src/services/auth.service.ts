@@ -2,7 +2,7 @@ import argon2 from 'argon2';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../lib/prisma';
 import { env } from '../config/env';
-import { RegisterInput, LoginInput } from '@enxamistas/shared';
+import { RegisterInput, LoginInput, getZodiacSignFromDate } from '@enxamistas/shared';
 import { AppError } from '../errors/AppError';
 import { AuditService } from './audit.service';
 
@@ -33,6 +33,8 @@ export class AuthService {
         profile: {
           create: {
             name: data.name,
+            dateOfBirth: new Date(`${data.dateOfBirth}T00:00:00.000Z`),
+            zodiac: getZodiacSignFromDate(data.dateOfBirth),
             mainCourseId: data.mainCourseId,
             enrollments: {
               create: {

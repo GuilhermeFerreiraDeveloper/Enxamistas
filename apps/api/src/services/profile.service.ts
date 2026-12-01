@@ -1,5 +1,5 @@
 import { prisma } from '../lib/prisma';
-import { UpdateProfileInput } from '@enxamistas/shared';
+import { UpdateProfileInput, getZodiacSignFromDate } from '@enxamistas/shared';
 import { AppError } from '../errors/AppError';
 import { AuditService } from './audit.service';
 import { env } from '../config/env';
@@ -239,7 +239,7 @@ export class ProfileService {
   async updateProfile(userId: string, data: UpdateProfileInput) {
     const currentProfile = await prisma.profile.findUnique({
       where: { userId },
-      select: { id: true, avatar: true, banner: true },
+      select: { id: true, avatar: true, banner: true, dateOfBirth: true },
     });
     if (!currentProfile) throw new AppError('Perfil não encontrado.', 404, 'PROFILE_NOT_FOUND');
 
@@ -270,7 +270,11 @@ export class ProfileService {
     if (data.banner !== undefined) updateData.banner = data.banner || null;
     if (data.nickname !== undefined) updateData.nickname = data.nickname.trim() || null;
     if (data.age !== undefined) updateData.age = data.age;
-    if (data.zodiac !== undefined) updateData.zodiac = data.zodiac.trim() || null;
+    if (currentProfile.dateOfBirth) {
+      updateData.zodiac = getZodiacSignFromDate(currentProfile.dateOfBirth.toISOString().slice(0, 10));
+    } else if (data.zodiac !== undefined) {
+      updateData.zodiac = data.zodiac.trim() || null;
+    }
     if (data.bio !== undefined) updateData.bio = data.bio;
     if (data.description !== undefined) updateData.description = data.description;
     if (data.favoriteMusic !== undefined) updateData.favoriteMusic = data.favoriteMusic;

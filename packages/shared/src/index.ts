@@ -47,6 +47,34 @@ export function safeHttpUrlSchema(message = 'URL inválida. Utilize http:// ou h
   return z.string({ required_error: message, invalid_type_error: message }).trim().max(2048, 'URL muito longa').refine(isSafeHttpUrl, message);
 }
 
+const isValidBirthDate = (value: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime())
+    && date.toISOString().slice(0, 10) === value
+    && value <= new Date().toISOString().slice(0, 10);
+};
+
+export function getZodiacSignFromDate(dateOfBirth: string): string | null {
+  if (!isValidBirthDate(dateOfBirth)) return null;
+  const [, monthText, dayText] = dateOfBirth.split('-');
+  const month = Number(monthText);
+  const day = Number(dayText);
+
+  if ((month === 12 && day >= 22) || (month === 1 && day <= 19)) return 'Capricórnio';
+  if ((month === 1 && day >= 20) || (month === 2 && day <= 18)) return 'Aquário';
+  if ((month === 2 && day >= 19) || (month === 3 && day <= 20)) return 'Peixes';
+  if ((month === 3 && day >= 21) || (month === 4 && day <= 19)) return 'Áries';
+  if ((month === 4 && day >= 20) || (month === 5 && day <= 20)) return 'Touro';
+  if ((month === 5 && day >= 21) || (month === 6 && day <= 20)) return 'Gêmeos';
+  if ((month === 6 && day >= 21) || (month === 7 && day <= 22)) return 'Câncer';
+  if ((month === 7 && day >= 23) || (month === 8 && day <= 22)) return 'Leão';
+  if ((month === 8 && day >= 23) || (month === 9 && day <= 22)) return 'Virgem';
+  if ((month === 9 && day >= 23) || (month === 10 && day <= 22)) return 'Libra';
+  if ((month === 10 && day >= 23) || (month === 11 && day <= 21)) return 'Escorpião';
+  return 'Sagitário';
+}
+
 const safeOptionalHttpUrl = (message = 'URL inválida. Utilize http:// ou https://') =>
   safeHttpUrlSchema(message).optional().or(z.literal(''));
 
@@ -60,6 +88,7 @@ export const registerSchema = z.object({
   name: z.string().trim().min(3, 'Nome muito curto').max(80, 'Nome muito longo'),
   passport: z.string().trim().min(1, 'Passaporte obrigatório').max(32, 'Passaporte inválido'),
   password: z.string().min(8, 'Senha deve ter no mínimo 8 caracteres').max(128),
+  dateOfBirth: z.string().trim().refine(isValidBirthDate, 'Informe uma data de nascimento válida no passado'),
   mainCourseId: z.string().min(1, 'Curso principal obrigatório'),
 });
 

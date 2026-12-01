@@ -1,8 +1,8 @@
 'use client'
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Play, Pause, SkipBack, SkipForward, Volume2, VolumeX, Radio, Heart } from 'lucide-react';
+import { Play, Pause, SkipBack, SkipForward, Volume2, VolumeX, Radio, Heart, ChevronDown, ChevronUp } from 'lucide-react';
 import { useRadio } from '@/contexts/RadioContext';
 
 function formatTime(seconds: number) {
@@ -13,6 +13,8 @@ function formatTime(seconds: number) {
 }
 
 export function RadioBar() {
+  const [isMinimized, setIsMinimized] = useState(false);
+  const [minimizedPreferenceLoaded, setMinimizedPreferenceLoaded] = useState(false);
   const {
     tracks,
     currentTrack,
@@ -36,6 +38,40 @@ export function RadioBar() {
   const isFav = currentTrack ? favorites.includes(currentTrack.id) : false;
   const playbackUnavailable = !currentTrack && tracks.length === 0;
 
+  useEffect(() => {
+    try {
+      setIsMinimized(localStorage.getItem('enxamistas_radio_minimized') === 'true');
+    } catch {
+      setIsMinimized(false);
+    } finally {
+      setMinimizedPreferenceLoaded(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!minimizedPreferenceLoaded) return;
+    try {
+      localStorage.setItem('enxamistas_radio_minimized', String(isMinimized));
+    } catch {
+      // Keep the current preference for this page session when storage is unavailable.
+    }
+  }, [isMinimized, minimizedPreferenceLoaded]);
+
+  if (isMinimized) {
+    return (
+      <div data-radio-controls className="hive-radio-dock fixed bottom-3 right-3 z-40 flex max-w-[calc(100vw-1.5rem)] items-center gap-1.5 rounded-2xl border border-white/10 bg-[#1b1b1e]/95 p-2 shadow-2xl shadow-black/50 backdrop-blur-2xl sm:bottom-4 sm:right-5">
+        <button type="button" onClick={() => setIsMinimized(false)} aria-label="Expandir rádio" title="Expandir rádio" className="flex min-w-0 items-center gap-2 rounded-xl px-2 py-1.5 text-white hover:bg-white/5">
+          <Radio size={17} className="shrink-0 text-royal-gold" />
+          <span className="max-w-32 truncate text-xs font-bold">{currentTrack?.title || 'Rádio Enxamistas'}</span>
+          <ChevronUp size={15} className="shrink-0 text-white/50" />
+        </button>
+        <button type="button" onClick={togglePlay} disabled={playbackUnavailable} aria-label={isPlaying ? 'Pausar rádio' : 'Iniciar rádio'} title={isPlaying ? 'Pausar rádio' : 'Iniciar rádio'} className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-royal-gold text-obsidian disabled:opacity-40">
+          {isPlaying ? <Pause size={15} /> : <Play size={15} />}
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div data-radio-controls className="hive-radio-dock fixed inset-x-2 bottom-2 z-40 rounded-2xl border border-white/10 bg-[#1b1b1e]/90 px-3 py-2.5 shadow-2xl shadow-black/50 backdrop-blur-2xl sm:inset-x-5 sm:bottom-4 sm:px-5 lg:inset-x-1/2 lg:w-[min(100%-2.5rem,80rem)] lg:-translate-x-1/2">
       <div className="mx-auto grid max-w-7xl min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 md:grid-cols-[minmax(180px,1fr)_auto_minmax(220px,1fr)]">
@@ -52,6 +88,9 @@ export function RadioBar() {
             </p>
             {audioError && <p className="max-w-48 truncate text-[10px] text-red-400" title={audioError}>{audioError}</p>}
           </div>
+          <button type="button" onClick={() => setIsMinimized(true)} aria-label="Minimizar rádio" title="Minimizar rádio" className="ml-auto grid h-9 w-9 shrink-0 place-items-center rounded-full text-white/50 hover:bg-white/5 hover:text-royal-gold">
+            <ChevronDown size={17} />
+          </button>
         </div>
 
         <div data-radio-controls className="flex items-center justify-self-end gap-1 sm:gap-2">

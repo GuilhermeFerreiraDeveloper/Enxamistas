@@ -1,7 +1,7 @@
 import argon2 from 'argon2';
 import jwt, { JwtPayload } from 'jsonwebtoken';
 import { OAuth2Client } from 'google-auth-library';
-import { RegisterInput } from '@enxamistas/shared';
+import { RegisterInput, getZodiacSignFromDate } from '@enxamistas/shared';
 import { env } from '../config/env';
 import { AppError } from '../errors/AppError';
 import { prisma } from '../lib/prisma';
@@ -207,6 +207,8 @@ export class GoogleAuthService {
         profile: {
           create: {
             name: data.name,
+            dateOfBirth: new Date(`${data.dateOfBirth}T00:00:00.000Z`),
+            zodiac: getZodiacSignFromDate(data.dateOfBirth),
             mainCourseId: data.mainCourseId,
             enrollments: { create: { courseId: data.mainCourseId, type: 'MAIN' } },
           },

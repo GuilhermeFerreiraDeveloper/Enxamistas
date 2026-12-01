@@ -63,9 +63,16 @@ describe('Enxamistas Critical Suite', () => {
       name: 'John Maverick',
       passport: '101',
       password: 'password123',
+      dateOfBirth: '1995-08-25',
       mainCourseId: 'course-1',
     });
     assert.equal(valid.passport, '101');
+    assert.equal(shared.getZodiacSignFromDate('1995-08-25'), 'Virgem');
+    assert.equal(shared.getZodiacSignFromDate('2000-01-19'), 'Capricórnio');
+    assert.equal(shared.getZodiacSignFromDate('2000-01-20'), 'Aquário');
+    assert.equal(shared.getZodiacSignFromDate('2000-02-30'), null);
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    assert.throws(() => shared.registerSchema.parse({ ...valid, dateOfBirth: tomorrow }));
     assert.throws(() => shared.updateProfileSchema.parse({ avatar: 'javascript:alert(1)' }));
     assert.throws(() => shared.postSchema.parse({ content: 'post', media: [{ url: 'data:text/html,hi', type: 'VIDEO' }] }));
     assert.throws(() => shared.materialSchema.parse({ title: 'Link', url: 'javascript:alert(1)', type: 'LINK' }));
@@ -82,6 +89,7 @@ describe('Enxamistas Critical Suite', () => {
       honors: 'Título da comunidade',
     });
     assert.equal(publicProfile.nickname, 'Abelha Neon');
+    assert.equal(Object.prototype.hasOwnProperty.call(publicProfile, 'dateOfBirth'), false);
     assert.throws(() => shared.updateProfileSchema.parse({ age: 150 }));
     assert.throws(() => shared.updateProfileSchema.parse({ banner: 'uploads/profile/other/image.png' }));
   });
@@ -99,6 +107,7 @@ describe('Enxamistas Critical Suite', () => {
       banner: null,
       nickname: 'Bee',
       age: 25,
+      dateOfBirth: new Date('2000-05-01T00:00:00.000Z'),
       zodiac: 'Touro',
       bio: 'A member bio',
       description: null,
@@ -124,6 +133,7 @@ describe('Enxamistas Critical Suite', () => {
       assert.equal(result.items[0].nickname, 'Bee');
       assert.equal(result.items[0].role, shared.UserRole.ABELHA_OPERARIA);
       assert.equal(Object.prototype.hasOwnProperty.call(result.items[0], 'passport'), false);
+      assert.equal(Object.prototype.hasOwnProperty.call(result.items[0], 'dateOfBirth'), false);
       assert.equal(JSON.stringify(result.items).includes('private-passport'), false);
     } finally {
       prisma.$transaction = originalTransaction;
@@ -356,12 +366,13 @@ describe('Enxamistas Critical Suite', () => {
     await assert.rejects(
       () =>
         authService.register({
-          name: 'Maverick',
-          passport: '101',
-          password: 'password123',
-          mainCourseId: 'c1',
-        }),
-      /Passaporte já cadastrado/
+            name: 'Maverick',
+            passport: '101',
+            password: 'password123',
+            dateOfBirth: '1995-08-25',
+            mainCourseId: 'c1',
+          }),
+          /Passaporte já cadastrado/
     );
 
     prisma.user.findUnique = async () => null;
@@ -372,6 +383,7 @@ describe('Enxamistas Critical Suite', () => {
           name: 'Maverick',
           passport: '102',
           password: 'password123',
+          dateOfBirth: '1995-08-25',
           mainCourseId: 'non-existent',
         }),
       /Curso principal não encontrado/
@@ -391,12 +403,15 @@ describe('Enxamistas Critical Suite', () => {
       name: 'New Recruit',
       passport: '200',
       password: 'secretPassword',
+      dateOfBirth: '1995-08-25',
       mainCourseId: 'c1',
     });
 
     assert.ok(token.length > 10);
     assert.notEqual(createdPayload.password, 'secretPassword');
     assert.ok(createdPayload.password.startsWith('$argon2'));
+    assert.equal(createdPayload.profile.create.dateOfBirth.toISOString(), '1995-08-25T00:00:00.000Z');
+    assert.equal(createdPayload.profile.create.zodiac, 'Virgem');
     assert.equal(createdPayload.profile.create.enrollments.create.type, 'MAIN');
 
     const hash = await argon2.hash('secretPassword');
@@ -1114,6 +1129,7 @@ describe('Enxamistas Critical Suite', () => {
         name: 'Google Member',
         passport: 'bee-202',
         password: 'strong-password-123',
+        dateOfBirth: '1990-04-25',
         mainCourseId: 'course-main',
       }, ticket);
       assert.match(result.message, /aprovação/);
@@ -1121,6 +1137,8 @@ describe('Enxamistas Critical Suite', () => {
       assert.equal(createArgs.data.registrationStatus, 'PENDING');
       assert.equal(createArgs.data.googleAccounts.create.googleSubject, 'google-subject-1');
       assert.equal(createArgs.data.profile.create.mainCourseId, 'course-main');
+      assert.equal(createArgs.data.profile.create.dateOfBirth.toISOString(), '1990-04-25T00:00:00.000Z');
+      assert.equal(createArgs.data.profile.create.zodiac, 'Touro');
     } finally {
       prisma.user.findUnique = originals.userFind;
       prisma.googleAccount.findUnique = originals.googleFind;

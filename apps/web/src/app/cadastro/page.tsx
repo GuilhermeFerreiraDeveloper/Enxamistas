@@ -3,9 +3,9 @@
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { ShieldCheck, ArrowLeft, Loader2, Send } from 'lucide-react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { registerSchema, RegisterInput } from '@enxamistas/shared'
+import { getZodiacSignFromDate, registerSchema, RegisterInput } from '@enxamistas/shared'
 import api from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/Button'
@@ -22,11 +22,14 @@ export default function RegisterPage() {
 
   const {
     register,
+    control,
     handleSubmit,
     formState: { errors },
   } = useForm<RegisterInput>({
     resolver: zodResolver(registerSchema),
   })
+  const dateOfBirth = useWatch({ control, name: 'dateOfBirth' })
+  const zodiacSign = dateOfBirth ? getZodiacSignFromDate(dateOfBirth) : null
 
   useEffect(() => {
     const googleResult = new URLSearchParams(window.location.search).get('google')
@@ -147,6 +150,20 @@ export default function RegisterPage() {
                 error={errors.passport?.message}
                 className="bg-white/5 border-white/10 text-white placeholder:text-white/10 uppercase tracking-widest text-xs"
               />
+
+              <div>
+                <Input
+                  label="DATA DE NASCIMENTO"
+                  type="date"
+                  max={new Date().toISOString().slice(0, 10)}
+                  {...register('dateOfBirth')}
+                  error={errors.dateOfBirth?.message}
+                  className="bg-white/5 border-white/10 text-white text-xs"
+                />
+                <p className="mt-2 text-[10px] text-white/50" aria-live="polite">
+                  {zodiacSign ? `Seu signo: ${zodiacSign}` : 'Seu signo será definido automaticamente pela data.'}
+                </p>
+              </div>
 
               <Input
                 label="CHAVE DE SEGURANÇA"

@@ -110,6 +110,7 @@ model Profile {
   banner        String?
   nickname      String?
   age           Int?
+  dateOfBirth   DateTime? @db.Date
   zodiac        String?
   bio           String?
   description   String?

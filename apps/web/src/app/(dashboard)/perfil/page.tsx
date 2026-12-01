@@ -251,11 +251,12 @@ export default function MeuPerfilPage() {
                 onChange={(e) => setForm((current) => ({ ...current, age: e.target.value }))}
               />
               <div className="space-y-2">
-                <label htmlFor="profile-zodiac" className="block text-[10px] font-bold uppercase tracking-[0.2em] text-white/40">Signo (opcional)</label>
-                <select id="profile-zodiac" value={form.zodiac} onChange={(e) => setForm((current) => ({ ...current, zodiac: e.target.value }))} className="w-full rounded-sm border border-white/10 bg-obsidian px-4 py-3 text-sm text-white outline-none focus:border-royal-gold/40">
-                  <option value="">Não informar</option>
+                <label htmlFor="profile-zodiac" className="block text-[10px] font-bold uppercase tracking-[0.2em] text-white/40">Signo</label>
+                <select id="profile-zodiac" value={form.zodiac} disabled={Boolean(profile.dateOfBirth)} onChange={(e) => setForm((current) => ({ ...current, zodiac: e.target.value }))} className="w-full rounded-sm border border-white/10 bg-obsidian px-4 py-3 text-sm text-white outline-none focus:border-royal-gold/40 disabled:cursor-not-allowed disabled:opacity-60">
+                  {!profile.dateOfBirth && <option value="">Não informar</option>}
                   {['Áries', 'Touro', 'Gêmeos', 'Câncer', 'Leão', 'Virgem', 'Libra', 'Escorpião', 'Sagitário', 'Capricórnio', 'Aquário', 'Peixes'].map((sign) => <option key={sign} value={sign}>{sign}</option>)}
                 </select>
+                {profile.dateOfBirth && <p className="text-[10px] text-white/40">Calculado automaticamente pela data de nascimento.</p>}
               </div>
               <Input
                 label="ÁREA DE FORMAÇÃO (OPCIONAL)"
