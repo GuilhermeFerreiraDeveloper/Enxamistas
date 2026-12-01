@@ -270,7 +270,12 @@ export class ProfileService {
     if (data.banner !== undefined) updateData.banner = data.banner || null;
     if (data.nickname !== undefined) updateData.nickname = data.nickname.trim() || null;
     if (data.age !== undefined) updateData.age = data.age;
-    if (currentProfile.dateOfBirth) {
+    if (data.dateOfBirth !== undefined) {
+      updateData.dateOfBirth = data.dateOfBirth ? new Date(`${data.dateOfBirth}T00:00:00.000Z`) : null;
+      updateData.zodiac = data.dateOfBirth
+        ? getZodiacSignFromDate(data.dateOfBirth)
+        : data.zodiac?.trim() || null;
+    } else if (currentProfile.dateOfBirth) {
       updateData.zodiac = getZodiacSignFromDate(currentProfile.dateOfBirth.toISOString().slice(0, 10));
     } else if (data.zodiac !== undefined) {
       updateData.zodiac = data.zodiac.trim() || null;
@@ -339,11 +344,13 @@ export class ProfileService {
       },
     });
 
-    return profile ? {
-      ...profile,
+    if (!profile) return null;
+    const { dateOfBirth: _privateDateOfBirth, ...memberProfile } = profile;
+    return {
+      ...memberProfile,
       avatar: this.getPublicImagePath(profile.avatar),
       banner: this.getPublicImagePath(profile.banner),
-    } : null;
+    };
   }
 
   async getMembers(filters: any) {

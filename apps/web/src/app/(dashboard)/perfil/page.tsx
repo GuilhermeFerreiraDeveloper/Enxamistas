@@ -23,6 +23,7 @@ import { RoleBadge } from '@/components/ui/RoleBadge';
 import { FileUploadZone } from '@/components/ui/FileUploadZone';
 import { formatDate } from '@/lib/utils';
 import { resolveMediaUrl } from '@/lib/media';
+import { getZodiacSignFromDate } from '@enxamistas/shared';
 
 export default function MeuPerfilPage() {
   const { refreshUser } = useAuth();
@@ -39,6 +40,7 @@ export default function MeuPerfilPage() {
     banner: '',
     nickname: '',
     age: '',
+    dateOfBirth: '',
     zodiac: '',
     bio: '',
     description: '',
@@ -63,6 +65,7 @@ export default function MeuPerfilPage() {
         banner: res.data.banner || '',
         nickname: res.data.nickname || '',
         age: res.data.age ? String(res.data.age) : '',
+        dateOfBirth: res.data.dateOfBirth ? String(res.data.dateOfBirth).slice(0, 10) : '',
         zodiac: res.data.zodiac || '',
         bio: res.data.bio || '',
         description: res.data.description || '',
@@ -113,7 +116,11 @@ export default function MeuPerfilPage() {
     e.preventDefault();
     setSaving(true);
     try {
-      await api.put('/profiles/me', { ...form, age: form.age ? Number(form.age) : null });
+      await api.put('/profiles/me', {
+        ...form,
+        age: form.age ? Number(form.age) : null,
+        dateOfBirth: form.dateOfBirth || null,
+      });
       await loadProfile();
       await refreshUser();
       showToast('Perfil atualizado com sucesso!', 'success');
@@ -250,13 +257,30 @@ export default function MeuPerfilPage() {
                 value={form.age}
                 onChange={(e) => setForm((current) => ({ ...current, age: e.target.value }))}
               />
+              <div>
+                <Input
+                  label="DATA DE NASCIMENTO (PRIVADA)"
+                  type="date"
+                  max={new Date().toISOString().slice(0, 10)}
+                  value={form.dateOfBirth}
+                  onChange={(event) => {
+                    const dateOfBirth = event.target.value;
+                    setForm((current) => ({
+                      ...current,
+                      dateOfBirth,
+                      zodiac: dateOfBirth ? getZodiacSignFromDate(dateOfBirth) || '' : '',
+                    }));
+                  }}
+                />
+                <p className="mt-2 text-[10px] text-white/40">A data fica visível apenas para você. O signo é atualizado automaticamente.</p>
+              </div>
               <div className="space-y-2">
                 <label htmlFor="profile-zodiac" className="block text-[10px] font-bold uppercase tracking-[0.2em] text-white/40">Signo</label>
-                <select id="profile-zodiac" value={form.zodiac} disabled={Boolean(profile.dateOfBirth)} onChange={(e) => setForm((current) => ({ ...current, zodiac: e.target.value }))} className="w-full rounded-sm border border-white/10 bg-obsidian px-4 py-3 text-sm text-white outline-none focus:border-royal-gold/40 disabled:cursor-not-allowed disabled:opacity-60">
-                  {!profile.dateOfBirth && <option value="">Não informar</option>}
+                <select id="profile-zodiac" value={form.zodiac} disabled={Boolean(form.dateOfBirth)} onChange={(e) => setForm((current) => ({ ...current, zodiac: e.target.value }))} className="w-full rounded-sm border border-white/10 bg-obsidian px-4 py-3 text-sm text-white outline-none focus:border-royal-gold/40 disabled:cursor-not-allowed disabled:opacity-60">
+                  {!form.dateOfBirth && <option value="">Não informar</option>}
                   {['Áries', 'Touro', 'Gêmeos', 'Câncer', 'Leão', 'Virgem', 'Libra', 'Escorpião', 'Sagitário', 'Capricórnio', 'Aquário', 'Peixes'].map((sign) => <option key={sign} value={sign}>{sign}</option>)}
                 </select>
-                {profile.dateOfBirth && <p className="text-[10px] text-white/40">Calculado automaticamente pela data de nascimento.</p>}
+                {form.dateOfBirth && <p className="text-[10px] text-white/40">Calculado automaticamente pela data de nascimento.</p>}
               </div>
               <Input
                 label="ÁREA DE FORMAÇÃO (OPCIONAL)"

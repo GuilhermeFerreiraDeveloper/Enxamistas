@@ -90,8 +90,48 @@ describe('Enxamistas Critical Suite', () => {
     });
     assert.equal(publicProfile.nickname, 'Abelha Neon');
     assert.equal(Object.prototype.hasOwnProperty.call(publicProfile, 'dateOfBirth'), false);
+    assert.equal(shared.updateProfileSchema.parse({ dateOfBirth: '1990-04-25' }).dateOfBirth, '1990-04-25');
+    assert.throws(() => shared.updateProfileSchema.parse({ dateOfBirth: '1990-02-30' }));
     assert.throws(() => shared.updateProfileSchema.parse({ age: 150 }));
     assert.throws(() => shared.updateProfileSchema.parse({ banner: 'uploads/profile/other/image.png' }));
+  });
+
+  it('Members can update their private birth date and zodiac while other-profile responses omit the date', async () => {
+    const profileService = new ProfileService();
+    const originals = {
+      findUnique: prisma.profile.findUnique,
+      findFirst: prisma.profile.findFirst,
+      update: prisma.profile.update,
+    };
+    let updateArgs;
+    prisma.profile.findUnique = async () => ({
+      id: 'profile-self',
+      avatar: null,
+      banner: null,
+      dateOfBirth: new Date('1995-08-25T00:00:00.000Z'),
+    });
+    prisma.profile.update = async (args) => { updateArgs = args; return args.data; };
+    prisma.profile.findFirst = async () => ({
+      id: 'profile-other',
+      dateOfBirth: new Date('1990-04-25T00:00:00.000Z'),
+      avatar: null,
+      banner: null,
+      user: { passport: 'private-passport', role: shared.UserRole.ABELHA_OPERARIA },
+    });
+
+    try {
+      const input = shared.updateProfileSchema.parse({ dateOfBirth: '1990-04-25' });
+      await profileService.updateProfile('user-self', input);
+      assert.equal(updateArgs.data.dateOfBirth.toISOString(), '1990-04-25T00:00:00.000Z');
+      assert.equal(updateArgs.data.zodiac, 'Touro');
+
+      const otherProfile = await profileService.getProfileByPassport('other-passport');
+      assert.equal(Object.prototype.hasOwnProperty.call(otherProfile, 'dateOfBirth'), false);
+    } finally {
+      prisma.profile.findUnique = originals.findUnique;
+      prisma.profile.findFirst = originals.findFirst;
+      prisma.profile.update = originals.update;
+    }
   });
 
   it('Public member directory exposes profile fields but not passport identifiers', async () => {

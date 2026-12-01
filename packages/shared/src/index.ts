@@ -118,6 +118,7 @@ export const updateProfileSchema = z.object({
   banner: profileImageSchema.optional(),
   nickname: z.string().trim().max(40).optional(),
   age: z.number().int().min(1).max(120).nullable().optional(),
+  dateOfBirth: z.string().trim().refine(isValidBirthDate, 'Informe uma data de nascimento válida no passado').nullable().optional(),
   zodiac: z.string().trim().max(30).optional(),
   bio: z.string().max(500).optional(),
   description: z.string().max(2000).optional(),
@@ -134,7 +135,7 @@ export const updateProfileSchema = z.object({
 
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 
-export const adminMemberUpdateSchema = updateProfileSchema.extend({
+export const adminMemberUpdateSchema = updateProfileSchema.omit({ dateOfBirth: true }).extend({
   name: z.string().trim().min(3, 'Nome muito curto').max(80, 'Nome muito longo').optional(),
   passport: z.string().trim().min(1, 'Passaporte obrigatório').max(32, 'Passaporte inválido').optional(),
   joinDate: z.coerce.date().optional(),
