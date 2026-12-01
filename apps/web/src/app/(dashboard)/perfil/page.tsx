@@ -24,6 +24,8 @@ import { FileUploadZone } from '@/components/ui/FileUploadZone';
 import { formatDate } from '@/lib/utils';
 import { resolveMediaUrl } from '@/lib/media';
 import { getZodiacSignFromDate } from '@enxamistas/shared';
+import type { AstrologyChart } from '@enxamistas/shared';
+import { AstrologyChartCard } from '@/components/profile/AstrologyChartCard';
 
 export default function MeuPerfilPage() {
   const { refreshUser } = useAuth();
@@ -34,6 +36,9 @@ export default function MeuPerfilPage() {
   const [error, setError] = useState<string | null>(null);
   const [googleStatus, setGoogleStatus] = useState<{ linked: boolean; email: string | null }>({ linked: false, email: null });
   const [linkingGoogle, setLinkingGoogle] = useState(false);
+  const [placeOptions, setPlaceOptions] = useState<Array<{ name: string; region: string | null; country: string | null; latitude: number; longitude: number }>>([]);
+  const [searchingPlaces, setSearchingPlaces] = useState(false);
+  const [placeSearchError, setPlaceSearchError] = useState('');
 
   const [form, setForm] = useState({
     avatar: '',
@@ -41,6 +46,11 @@ export default function MeuPerfilPage() {
     nickname: '',
     age: '',
     dateOfBirth: '',
+    birthTime: '',
+    birthPlace: '',
+    birthLatitude: '',
+    birthLongitude: '',
+    showAstrologyPublic: false,
     zodiac: '',
     bio: '',
     description: '',
@@ -66,6 +76,11 @@ export default function MeuPerfilPage() {
         nickname: res.data.nickname || '',
         age: res.data.age ? String(res.data.age) : '',
         dateOfBirth: res.data.dateOfBirth ? String(res.data.dateOfBirth).slice(0, 10) : '',
+        birthTime: res.data.birthTime || '',
+        birthPlace: res.data.birthPlace || '',
+        birthLatitude: res.data.birthLatitude === null || res.data.birthLatitude === undefined ? '' : String(res.data.birthLatitude),
+        birthLongitude: res.data.birthLongitude === null || res.data.birthLongitude === undefined ? '' : String(res.data.birthLongitude),
+        showAstrologyPublic: Boolean(res.data.showAstrologyPublic),
         zodiac: res.data.zodiac || '',
         bio: res.data.bio || '',
         description: res.data.description || '',
@@ -85,6 +100,34 @@ export default function MeuPerfilPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    const query = form.birthPlace.trim();
+    if (query.length < 2 || (form.birthLatitude && form.birthLongitude)) {
+      setPlaceOptions([]);
+      setPlaceSearchError('');
+      setSearchingPlaces(false);
+      return;
+    }
+
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      setSearchingPlaces(true);
+      setPlaceSearchError('');
+      try {
+        const response = await api.get('/profiles/astrology/places', { params: { q: query } });
+        if (active) setPlaceOptions(response.data.places || []);
+      } catch (requestError: any) {
+        if (active) {
+          setPlaceOptions([]);
+          setPlaceSearchError(requestError.response?.data?.error || 'Não foi possível buscar esse local. Tente novamente.');
+        }
+      } finally {
+        if (active) setSearchingPlaces(false);
+      }
+    }, 350);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [form.birthPlace, form.birthLatitude, form.birthLongitude]);
 
   useEffect(() => {
     loadProfile();
@@ -120,6 +163,10 @@ export default function MeuPerfilPage() {
         ...form,
         age: form.age ? Number(form.age) : null,
         dateOfBirth: form.dateOfBirth || null,
+        birthTime: form.birthTime || null,
+        birthPlace: form.birthPlace || null,
+        birthLatitude: form.birthLatitude ? Number(form.birthLatitude) : null,
+        birthLongitude: form.birthLongitude ? Number(form.birthLongitude) : null,
       });
       await loadProfile();
       await refreshUser();
@@ -290,6 +337,49 @@ export default function MeuPerfilPage() {
                 onChange={(e) => setForm((current) => ({ ...current, formationArea: e.target.value }))}
               />
             </div>
+
+            <section className="space-y-5 border-t border-white/5 pt-6">
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-[0.18em] text-royal-gold">Seu mapa astral</h3>
+                <p className="mt-2 text-xs leading-5 text-white/45">A data, o horário e a cidade são usados somente para calcular o mapa e permanecem privados. A busca envia apenas o nome do local.</p>
+              </div>
+              <div className="grid gap-5 md:grid-cols-2">
+                <div className="space-y-2">
+                  <Input
+                    label="CIDADE / LOCAL DE NASCIMENTO"
+                    placeholder="Ex.: Lisboa, Portugal"
+                    maxLength={120}
+                    value={form.birthPlace}
+                    onChange={(event) => setForm((current) => ({ ...current, birthPlace: event.target.value, birthLatitude: '', birthLongitude: '' }))}
+                  />
+                  {searchingPlaces && <p className="text-xs text-white/40">Buscando locais...</p>}
+                  {placeSearchError && <p role="alert" className="text-xs text-red-300">{placeSearchError}</p>}
+                  {placeOptions.length > 0 && <ul className="max-h-48 overflow-y-auto border border-white/10 bg-obsidian" aria-label="Sugestões de local de nascimento">
+                    {placeOptions.map((place) => <li key={`${place.name}-${place.region}-${place.country}-${place.latitude}`}>
+                      <button type="button" className="w-full px-3 py-2 text-left text-xs text-white/75 hover:bg-royal-gold/10" onClick={() => {
+                        const label = [place.name, place.region, place.country].filter(Boolean).join(', ');
+                        setForm((current) => ({ ...current, birthPlace: label, birthLatitude: String(place.latitude), birthLongitude: String(place.longitude) }));
+                        setPlaceOptions([]);
+                      }}>
+                        {place.name}{place.region ? `, ${place.region}` : ''}{place.country ? `, ${place.country}` : ''}
+                      </button>
+                    </li>)}
+                  </ul>}
+                  {form.birthPlace && (!form.birthLatitude || !form.birthLongitude) && !searchingPlaces && !placeSearchError && <p className="text-[10px] text-amber-200/70">Escolha uma sugestão para confirmar o local e calcular o mapa.</p>}
+                </div>
+                <Input
+                  label="HORÁRIO DE NASCIMENTO (OPCIONAL)"
+                  type="time"
+                  value={form.birthTime}
+                  onChange={(event) => setForm((current) => ({ ...current, birthTime: event.target.value }))}
+                />
+              </div>
+              <label className="flex items-start gap-3 border border-white/10 bg-black/10 p-4 text-xs leading-5 text-white/65">
+                <input type="checkbox" checked={form.showAstrologyPublic} disabled={!profile.astrologyChart && (!form.dateOfBirth || !form.birthLatitude || !form.birthLongitude)} onChange={(event) => setForm((current) => ({ ...current, showAstrologyPublic: event.target.checked }))} className="mt-1 accent-amber-400" />
+                <span><strong className="text-white">Compartilhar meu mapa astral no perfil público.</strong> Somente os posicionamentos serão exibidos; data, hora, cidade e coordenadas nunca serão publicadas.</span>
+              </label>
+              {profile.astrologyChart && <AstrologyChartCard chart={profile.astrologyChart as AstrologyChart} title="Prévia do seu mapa" />}
+            </section>
 
             <p className="text-[10px] leading-5 text-white/40">Seu nome cadastrado, cargo oficial, curso principal e data de entrada são definidos pelo cadastro e pela liderança. Não inclua dados pessoais que não queira tornar públicos.</p>
 

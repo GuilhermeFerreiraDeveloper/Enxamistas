@@ -119,6 +119,11 @@ export const updateProfileSchema = z.object({
   nickname: z.string().trim().max(40).optional(),
   age: z.number().int().min(1).max(120).nullable().optional(),
   dateOfBirth: z.string().trim().refine(isValidBirthDate, 'Informe uma data de nascimento válida no passado').nullable().optional(),
+  birthTime: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, 'Informe o horário no formato HH:MM').nullable().optional(),
+  birthPlace: z.string().trim().max(120).nullable().optional(),
+  birthLatitude: z.number().min(-90).max(90).nullable().optional(),
+  birthLongitude: z.number().min(-180).max(180).nullable().optional(),
+  showAstrologyPublic: z.boolean().optional(),
   zodiac: z.string().trim().max(30).optional(),
   bio: z.string().max(500).optional(),
   description: z.string().max(2000).optional(),
@@ -135,7 +140,28 @@ export const updateProfileSchema = z.object({
 
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 
-export const adminMemberUpdateSchema = updateProfileSchema.omit({ dateOfBirth: true }).extend({
+export const astrologyPlaceSearchSchema = z.object({
+  query: z.string().trim().min(2, 'Digite pelo menos 2 caracteres').max(100, 'Busca muito longa'),
+});
+
+export type AstrologyChart = {
+  sunSign: string;
+  moonSign: string;
+  risingSign: string | null;
+  ascendantDegree: number | null;
+  placements: Array<{ key: string; name: string; sign: string; degree: number; house: number | null }>;
+  houseSystem: string | null;
+  timeKnown: boolean;
+};
+
+export const adminMemberUpdateSchema = updateProfileSchema.omit({
+  dateOfBirth: true,
+  birthTime: true,
+  birthPlace: true,
+  birthLatitude: true,
+  birthLongitude: true,
+  showAstrologyPublic: true,
+}).extend({
   name: z.string().trim().min(3, 'Nome muito curto').max(80, 'Nome muito longo').optional(),
   passport: z.string().trim().min(1, 'Passaporte obrigatório').max(32, 'Passaporte inválido').optional(),
   joinDate: z.coerce.date().optional(),

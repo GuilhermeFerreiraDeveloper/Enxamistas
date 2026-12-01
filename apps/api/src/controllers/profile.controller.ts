@@ -1,11 +1,22 @@
 import { NextFunction, Request, Response } from 'express';
 import { ProfileService } from '../services/profile.service';
-import { updateProfileSchema } from '@enxamistas/shared';
+import { astrologyPlaceSearchSchema, updateProfileSchema } from '@enxamistas/shared';
 import { AppError } from '../errors/AppError';
+import { astrologyService } from '../services/astrology.service';
 
 const profileService = new ProfileService();
 
 export class ProfileController {
+  async searchAstrologyPlaces(req: any, res: Response, next: NextFunction) {
+    try {
+      const { query } = astrologyPlaceSearchSchema.parse({ query: req.query.q });
+      const places = await astrologyService.searchPlaces(query);
+      res.status(200).json({ places });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async getMe(req: any, res: Response, next: NextFunction) {
     try {
       const profile = await profileService.getProfile(req.user.id);

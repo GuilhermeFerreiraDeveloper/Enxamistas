@@ -5,6 +5,7 @@ import { AuditService } from './audit.service';
 import { env } from '../config/env';
 import { RoleHierarchy, UserRole } from '@enxamistas/shared';
 import { storageService } from './storage.service';
+import { astrologyService } from './astrology.service';
 
 export class ProfileService {
   private getPublicImagePath(imageUrl: string | null) {
@@ -41,6 +42,7 @@ export class ProfileService {
       nickname: profile.nickname,
       age: profile.age,
       zodiac: profile.zodiac,
+      astrologyChart: profile.showAstrologyPublic ? profile.astrologyChart : null,
       bio: profile.bio,
       description: profile.description,
       favoriteMusic: profile.favoriteMusic,
@@ -115,6 +117,8 @@ export class ProfileService {
           nickname: true,
           age: true,
           zodiac: true,
+          showAstrologyPublic: true,
+          astrologyChart: true,
           bio: true,
           description: true,
           favoriteMusic: true,
@@ -161,6 +165,8 @@ export class ProfileService {
         nickname: true,
         age: true,
         zodiac: true,
+        showAstrologyPublic: true,
+        astrologyChart: true,
         bio: true,
         description: true,
         favoriteMusic: true,
@@ -239,7 +245,17 @@ export class ProfileService {
   async updateProfile(userId: string, data: UpdateProfileInput) {
     const currentProfile = await prisma.profile.findUnique({
       where: { userId },
-      select: { id: true, avatar: true, banner: true, dateOfBirth: true },
+      select: {
+        id: true,
+        avatar: true,
+        banner: true,
+        dateOfBirth: true,
+        birthTime: true,
+        birthPlace: true,
+        birthLatitude: true,
+        birthLongitude: true,
+        showAstrologyPublic: true,
+      },
     });
     if (!currentProfile) throw new AppError('Perfil não encontrado.', 404, 'PROFILE_NOT_FOUND');
 
@@ -270,15 +286,55 @@ export class ProfileService {
     if (data.banner !== undefined) updateData.banner = data.banner || null;
     if (data.nickname !== undefined) updateData.nickname = data.nickname.trim() || null;
     if (data.age !== undefined) updateData.age = data.age;
+
+    const dateOfBirth = data.dateOfBirth === undefined
+      ? currentProfile.dateOfBirth?.toISOString().slice(0, 10) || null
+      : data.dateOfBirth;
+    const birthTime = data.birthTime === undefined ? currentProfile.birthTime : data.birthTime;
+    const birthPlace = data.birthPlace === undefined ? currentProfile.birthPlace : data.birthPlace;
+    const birthLatitude = data.birthLatitude === undefined ? currentProfile.birthLatitude : data.birthLatitude;
+    const birthLongitude = data.birthLongitude === undefined ? currentProfile.birthLongitude : data.birthLongitude;
     if (data.dateOfBirth !== undefined) {
       updateData.dateOfBirth = data.dateOfBirth ? new Date(`${data.dateOfBirth}T00:00:00.000Z`) : null;
-      updateData.zodiac = data.dateOfBirth
-        ? getZodiacSignFromDate(data.dateOfBirth)
-        : data.zodiac?.trim() || null;
+    }
+    if (data.birthTime !== undefined) updateData.birthTime = data.birthTime || null;
+    if (data.birthPlace !== undefined) updateData.birthPlace = data.birthPlace?.trim() || null;
+    if (data.birthLatitude !== undefined) updateData.birthLatitude = data.birthLatitude;
+    if (data.birthLongitude !== undefined) updateData.birthLongitude = data.birthLongitude;
+    if (data.showAstrologyPublic !== undefined) updateData.showAstrologyPublic = data.showAstrologyPublic;
+
+    const birthDataChanged = data.dateOfBirth !== undefined
+      || data.birthTime !== undefined
+      || data.birthPlace !== undefined
+      || data.birthLatitude !== undefined
+      || data.birthLongitude !== undefined;
+    if (birthDataChanged) {
+      if (birthPlace && (birthLatitude === null || birthLatitude === undefined || birthLongitude === null || birthLongitude === undefined)) {
+        throw new AppError('Selecione um local de nascimento na lista de sugestões para calcular o mapa.', 400, 'BIRTHPLACE_NOT_SELECTED');
+      }
+      if (dateOfBirth && birthPlace && birthLatitude !== null && birthLatitude !== undefined && birthLongitude !== null && birthLongitude !== undefined) {
+        const result = astrologyService.calculateBirthChart({ dateOfBirth, birthTime, latitude: birthLatitude, longitude: birthLongitude });
+        updateData.astrologyChart = result.chart;
+        updateData.birthTimezone = result.timezone;
+        updateData.zodiac = getZodiacSignFromDate(dateOfBirth);
+      } else {
+        updateData.astrologyChart = null;
+        updateData.birthTimezone = null;
+        updateData.showAstrologyPublic = false;
+        if (dateOfBirth) updateData.zodiac = getZodiacSignFromDate(dateOfBirth);
+        else if (data.zodiac !== undefined) updateData.zodiac = data.zodiac.trim() || null;
+      }
     } else if (currentProfile.dateOfBirth) {
       updateData.zodiac = getZodiacSignFromDate(currentProfile.dateOfBirth.toISOString().slice(0, 10));
     } else if (data.zodiac !== undefined) {
       updateData.zodiac = data.zodiac.trim() || null;
+    }
+
+    if (data.showAstrologyPublic === true && !currentProfile.dateOfBirth && !dateOfBirth) {
+      throw new AppError('Informe sua data e local de nascimento antes de publicar o mapa.', 400, 'ASTROLOGY_CHART_REQUIRED');
+    }
+    if (data.showAstrologyPublic === true && birthDataChanged && (!dateOfBirth || !birthPlace)) {
+      throw new AppError('Informe data e local de nascimento antes de publicar o mapa.', 400, 'ASTROLOGY_CHART_REQUIRED');
     }
     if (data.bio !== undefined) updateData.bio = data.bio;
     if (data.description !== undefined) updateData.description = data.description;
@@ -345,9 +401,20 @@ export class ProfileService {
     });
 
     if (!profile) return null;
-    const { dateOfBirth: _privateDateOfBirth, ...memberProfile } = profile;
+    const {
+      dateOfBirth: _dateOfBirth,
+      birthTime: _birthTime,
+      birthPlace: _birthPlace,
+      birthLatitude: _birthLatitude,
+      birthLongitude: _birthLongitude,
+      birthTimezone: _birthTimezone,
+      showAstrologyPublic,
+      astrologyChart,
+      ...memberProfile
+    } = profile;
     return {
       ...memberProfile,
+      astrologyChart: showAstrologyPublic ? astrologyChart : null,
       avatar: this.getPublicImagePath(profile.avatar),
       banner: this.getPublicImagePath(profile.banner),
     };
@@ -422,6 +489,8 @@ export class ProfileService {
           name: true,
           avatar: true,
           bio: true,
+          showAstrologyPublic: true,
+          astrologyChart: true,
           joinDate: true,
           user: {
             select: {
@@ -446,7 +515,14 @@ export class ProfileService {
     ]);
 
     return {
-      items: items.map((item) => ({ ...item, avatar: this.getPublicImagePath(item.avatar) })),
+      items: items.map((item: any) => {
+        const { showAstrologyPublic, astrologyChart, ...publicItem } = item;
+        return {
+          ...publicItem,
+          avatar: this.getPublicImagePath(item.avatar),
+          astrologyChart: showAstrologyPublic ? astrologyChart : null,
+        };
+      }),
       total,
       page: pageNum,
       limit: limitNum,

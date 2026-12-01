@@ -109,10 +109,17 @@ model Profile {
   avatar        String?
   banner        String?
   nickname      String?
-  age           Int?
-  dateOfBirth   DateTime? @db.Date
-  zodiac        String?
-  bio           String?
+  age                 Int?
+  dateOfBirth         DateTime? @db.Date
+  birthTime           String?   @db.VarChar(5)
+  birthPlace          String?   @db.VarChar(120)
+  birthLatitude       Float?
+  birthLongitude      Float?
+  birthTimezone       String?   @db.VarChar(64)
+  astrologyChart      Json?
+  showAstrologyPublic Boolean   @default(false)
+  zodiac              String?
+  bio                 String?
   description   String?
   favoriteMusic String?
   favoriteFilm  String?

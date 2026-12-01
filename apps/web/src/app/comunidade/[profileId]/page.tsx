@@ -10,6 +10,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import api from '@/lib/api';
 import { resolveMediaUrl } from '@/lib/media';
 import { formatDate } from '@/lib/utils';
+import type { AstrologyChart } from '@enxamistas/shared';
+import { AstrologyChartCard } from '@/components/profile/AstrologyChartCard';
 
 interface PublicMember {
   id: string;
@@ -19,6 +21,7 @@ interface PublicMember {
   nickname: string | null;
   age: number | null;
   zodiac: string | null;
+  astrologyChart: AstrologyChart | null;
   role: string;
   bio: string | null;
   description: string | null;
@@ -109,6 +112,7 @@ export default function PublicMemberProfilePage() {
           </section>
 
           {member.personalQuote && <blockquote className="my-6 flex gap-4 border border-royal-gold/20 bg-royal-gold/5 p-5 sm:p-7"><Quote className="shrink-0 text-royal-gold" size={22} /><p className="font-serif text-lg italic leading-7 text-white/85">“{member.personalQuote}”</p></blockquote>}
+          {member.astrologyChart && <div className="my-6"><AstrologyChartCard chart={member.astrologyChart} /></div>}
 
           <div className="mt-6 grid gap-6 lg:grid-cols-[1.4fr_0.8fr]">
             <div className="space-y-6">

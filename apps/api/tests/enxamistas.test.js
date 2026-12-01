@@ -18,6 +18,7 @@ const { StorageService, storageService } = require('../dist/services/storage.ser
 const { CinematicService, extractYoutubeId } = require('../dist/services/cinematic.service.js');
 const { InstitutionalService } = require('../dist/services/institutional.service.js');
 const { ProfileService } = require('../dist/services/profile.service.js');
+const { AstrologyService } = require('../dist/services/astrology.service.js');
 const { roleMiddleware, permissionMiddleware } = require('../dist/middlewares/role.middleware.js');
 const { rateLimit } = require('../dist/middlewares/rateLimit.middleware.js');
 const { authMiddleware } = require('../dist/middlewares/auth.middleware.js');
@@ -114,6 +115,13 @@ describe('Enxamistas Critical Suite', () => {
     prisma.profile.findFirst = async () => ({
       id: 'profile-other',
       dateOfBirth: new Date('1990-04-25T00:00:00.000Z'),
+      birthTime: '08:30',
+      birthPlace: 'Lisbon, Lisboa, Portugal',
+      birthLatitude: 38.7223,
+      birthLongitude: -9.1393,
+      birthTimezone: 'Europe/Lisbon',
+      showAstrologyPublic: true,
+      astrologyChart: { sunSign: 'Touro', placements: [] },
       avatar: null,
       banner: null,
       user: { passport: 'private-passport', role: shared.UserRole.ABELHA_OPERARIA },
@@ -127,11 +135,42 @@ describe('Enxamistas Critical Suite', () => {
 
       const otherProfile = await profileService.getProfileByPassport('other-passport');
       assert.equal(Object.prototype.hasOwnProperty.call(otherProfile, 'dateOfBirth'), false);
+      assert.equal(Object.prototype.hasOwnProperty.call(otherProfile, 'birthTime'), false);
+      assert.equal(Object.prototype.hasOwnProperty.call(otherProfile, 'birthPlace'), false);
+      assert.equal(Object.prototype.hasOwnProperty.call(otherProfile, 'birthLatitude'), false);
+      assert.equal(Object.prototype.hasOwnProperty.call(otherProfile, 'birthLongitude'), false);
+      assert.equal(Object.prototype.hasOwnProperty.call(otherProfile, 'birthTimezone'), false);
+      assert.deepEqual(otherProfile.astrologyChart, { sunSign: 'Touro', placements: [] });
     } finally {
       prisma.profile.findUnique = originals.findUnique;
       prisma.profile.findFirst = originals.findFirst;
       prisma.profile.update = originals.update;
     }
+  });
+
+  it('Astrology charts calculate planetary placements and hide the ascendant without a birth time', () => {
+    const astrologyService = new AstrologyService();
+    const withoutTime = astrologyService.calculateBirthChart({
+      dateOfBirth: '1995-08-25',
+      birthTime: null,
+      latitude: 38.7223,
+      longitude: -9.1393,
+    });
+    const withTime = astrologyService.calculateBirthChart({
+      dateOfBirth: '1995-08-25',
+      birthTime: '08:30',
+      latitude: 38.7223,
+      longitude: -9.1393,
+    });
+
+    assert.equal(withoutTime.chart.sunSign, 'Virgem');
+    assert.equal(withoutTime.chart.timeKnown, false);
+    assert.equal(withoutTime.chart.risingSign, null);
+    assert.equal(withoutTime.chart.houseSystem, null);
+    assert.equal(withoutTime.chart.placements.length, 10);
+    assert.equal(withTime.chart.timeKnown, true);
+    assert.ok(withTime.chart.risingSign);
+    assert.equal(withTime.chart.placements.length, 10);
   });
 
   it('Public member directory exposes profile fields but not passport identifiers', async () => {
@@ -149,6 +188,8 @@ describe('Enxamistas Critical Suite', () => {
       age: 25,
       dateOfBirth: new Date('2000-05-01T00:00:00.000Z'),
       zodiac: 'Touro',
+      showAstrologyPublic: false,
+      astrologyChart: { sunSign: 'Touro', placements: [] },
       bio: 'A member bio',
       description: null,
       favoriteMusic: 'Jazz',
@@ -174,6 +215,8 @@ describe('Enxamistas Critical Suite', () => {
       assert.equal(result.items[0].role, shared.UserRole.ABELHA_OPERARIA);
       assert.equal(Object.prototype.hasOwnProperty.call(result.items[0], 'passport'), false);
       assert.equal(Object.prototype.hasOwnProperty.call(result.items[0], 'dateOfBirth'), false);
+      assert.equal(Object.prototype.hasOwnProperty.call(result.items[0], 'showAstrologyPublic'), false);
+      assert.equal(result.items[0].astrologyChart, null);
       assert.equal(JSON.stringify(result.items).includes('private-passport'), false);
     } finally {
       prisma.$transaction = originalTransaction;

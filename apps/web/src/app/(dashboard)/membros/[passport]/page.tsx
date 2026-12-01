@@ -21,6 +21,8 @@ import { Button } from '@/components/ui/Button';
 import { RoleBadge } from '@/components/ui/RoleBadge';
 import { formatDate } from '@/lib/utils';
 import { resolveMediaUrl } from '@/lib/media';
+import type { AstrologyChart } from '@enxamistas/shared';
+import { AstrologyChartCard } from '@/components/profile/AstrologyChartCard';
 
 export default function MemberProfilePage() {
   const params = useParams();
@@ -122,6 +124,8 @@ export default function MemberProfilePage() {
           </Button>
         )}
       </section>
+
+      {member.astrologyChart && <AstrologyChartCard chart={member.astrologyChart as AstrologyChart} />}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         <div className="lg:col-span-2 space-y-6">
