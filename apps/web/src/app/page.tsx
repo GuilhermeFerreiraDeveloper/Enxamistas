@@ -485,7 +485,7 @@ export default function Home() {
           )}
 
           <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-white/30">
-            © 2026 FRATERNIDADE ENXAMISTAS • ROXWOOD • COLMEIA DE IDEIAS
+            © 2026 FRATERNIDADE ENXAMISTAS • ROXWOOD • COLMEIA DE IDEIAS • OLD MARECHAL
           </p>
         </div>
       </footer>
