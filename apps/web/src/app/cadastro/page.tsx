@@ -81,18 +81,18 @@ export default function RegisterPage() {
 
         <div className="max-w-md">
           <h2 className="text-5xl font-bold text-white mb-8 tracking-tighter leading-tight">
-            SOLICITE SEU <br />
-            <span className="text-royal-gold text-glow-gold italic font-serif">LUGAR NA ELITE.</span>
+            SUA HISTÓRIA <br />
+            <span className="text-royal-gold text-glow-gold italic font-serif">COMEÇA EM ROXWOOD.</span>
           </h2>
           <p className="text-white/40 text-lg font-medium leading-relaxed tracking-wide">
-            A admissão na Enxamistas é baseada na excelência. Preencha seus dados para iniciar o processo de avaliação oficial.
+            Crie seu acesso à fraternidade no universo de GTA RP. Com passaporte, você começa como Convidado; a liderança define cargos e progressão conforme o código da colmeia.
           </p>
         </div>
 
-        <div className="flex gap-12 text-[10px] font-bold uppercase tracking-[0.3em] text-white/20">
-          <span>Academia</span>
-          <span>Prestígio</span>
-          <span>Influência</span>
+        <div className="flex gap-12 text-[10px] font-bold uppercase tracking-[0.3em] text-white/35">
+          <span>Respeito</span>
+          <span>União</span>
+          <span>Cooperação</span>
         </div>
       </div>
 
@@ -106,10 +106,10 @@ export default function RegisterPage() {
             </Link>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-royal-gold/10 border border-royal-gold/20">
               <ShieldCheck size={12} className="text-royal-gold" />
-              <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-royal-gold">Candidatura Oficial</span>
+              <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-royal-gold">Entrada na Colmeia</span>
             </div>
-            <h1 className="text-4xl font-bold text-white tracking-tight">Formulário de Ingresso</h1>
-            <p className="text-white/40 font-medium tracking-wide">Inicie seu processo de recrutamento na organização.</p>
+            <h1 className="text-4xl font-bold text-white tracking-tight">Crie seu acesso</h1>
+            <p className="text-white/50 font-medium leading-relaxed">Uma experiência de fraternidade e roleplay em Roxwood, no universo de GTA RP. Informe seu passaporte, data de nascimento e curso principal para começar como Convidado.</p>
           </div>
 
           {!googleSignupReady && (

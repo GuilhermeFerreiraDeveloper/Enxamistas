@@ -63,18 +63,18 @@ export default function LoginPage() {
 
         <div className="max-w-md">
           <h2 className="text-5xl font-bold text-white mb-8 tracking-tighter leading-tight">
-            O ACESSO À <br />
-            <span className="text-royal-gold text-glow-gold italic font-serif">SOFISTICAÇÃO.</span>
+            A COLMEIA <br />
+            <span className="text-royal-gold text-glow-gold italic font-serif">ESPERA POR VOCÊ.</span>
           </h2>
-          <p className="text-white/40 text-lg font-medium leading-relaxed tracking-wide">
-            Entre no portal oficial da organização e gerencie sua jornada acadêmica e social com a elite do servidor.
+          <p className="text-white/50 text-lg font-medium leading-relaxed tracking-wide">
+            Acesse seu espaço na fraternidade de Roxwood: acompanhe sua jornada, participe da comunidade e mantenha sua história em movimento.
           </p>
         </div>
 
-        <div className="flex gap-12 text-[10px] font-bold uppercase tracking-[0.3em] text-white/20">
-          <span>Legado</span>
-          <span>Excelência</span>
-          <span>Lealdade</span>
+        <div className="flex gap-12 text-[10px] font-bold uppercase tracking-[0.3em] text-white/35">
+          <span>Comunidade</span>
+          <span>Respeito</span>
+          <span>Cooperação</span>
         </div>
       </div>
 
@@ -90,8 +90,8 @@ export default function LoginPage() {
               <ShieldCheck size={12} className="text-royal-gold" />
               <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-royal-gold">Área Segura</span>
             </div>
-            <h1 className="text-4xl font-bold text-white tracking-tight">Portal de Acesso</h1>
-            <p className="text-white/40 font-medium tracking-wide">Identifique-se para prosseguir à colmeia.</p>
+            <h1 className="text-4xl font-bold text-white tracking-tight">Bem-vindo de volta</h1>
+            <p className="text-white/50 font-medium tracking-wide">Entre com sua conta para continuar sua jornada na colmeia.</p>
           </div>
 
           {googleMessage && (
@@ -116,7 +116,7 @@ export default function LoginPage() {
 
             <div className="space-y-6">
               <Input
-                label="PASSAPORTE DE ELITE"
+                label="PASSAPORTE"
                 placeholder="SEU ID ÚNICO"
                 {...register('passport')}
                 error={errors.passport?.message}

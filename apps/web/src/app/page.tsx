@@ -93,7 +93,7 @@ export default function Home() {
           <div className="mb-7 inline-flex items-center gap-2.5 rounded-full border border-royal-gold/25 bg-royal-gold/[0.08] px-4 py-2.5 shadow-gold-glow">
             <BeeIcon className="h-4 w-4 text-royal-gold" />
             <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-honey sm:tracking-[0.24em]">
-              Fraternidade Abelha <span className="px-1 text-orchid">✳</span> Roxwood
+              Fraternidade Enxamistas <span className="px-1 text-orchid">✳</span> Roxwood • GTA RP
             </span>
           </div>
 
@@ -108,12 +108,12 @@ export default function Home() {
           </h1>
 
           <p className="mb-9 max-w-2xl text-base leading-relaxed text-white/65 sm:text-lg">
-            Um lugar para criar, aprender e pertencer. Inspirados pelas abelhas, fazemos da diversidade nossa força e da cooperação o nosso jeito de voar.
+            Uma fraternidade no universo de GTA RP, com sede em Roxwood. Aqui, cada personagem encontra espaço para criar, aprender e construir uma história — com diversidade, respeito e cooperação no centro da colmeia.
           </p>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
             <Link href="/cadastro" className="btn-primary min-h-12 px-7 text-sm">
-              ENTRAR NA COLMEIA
+              CRIAR MEU ACESSO
               <ArrowRight size={18} />
             </Link>
             <Link
@@ -155,6 +155,34 @@ export default function Home() {
               <Film size={16} className="text-royal-gold" />
             </div>
           </div>
+        </div>
+      </section>
+
+      <section className="relative z-10 border-y border-royal-gold/10 bg-black/25 px-5 py-14 sm:px-8 sm:py-16 lg:px-12" aria-labelledby="first-visit-title">
+        <div className="mx-auto max-w-7xl">
+          <div className="mb-8 max-w-2xl">
+            <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.3em] text-royal-gold">Sua primeira visita</p>
+            <h2 id="first-visit-title" className="text-2xl font-bold text-white sm:text-3xl">Descubra a colmeia no seu ritmo.</h2>
+            <p className="mt-3 text-sm leading-6 text-white/55">Conheça o universo da fraternidade, veja quem faz parte dela e escolha como começar sua jornada em Roxwood.</p>
+          </div>
+          <div className="grid gap-4 md:grid-cols-3">
+            {[
+              { number: '01', title: 'Conheça nossa história', description: 'Entenda os valores, a hierarquia e o código de convivência dos Enxamistas.', href: '/lore', link: 'História e regras', icon: ScrollText },
+              { number: '02', title: 'Encontre a comunidade', description: 'Explore os perfis públicos e conheça os personagens que constroem a colmeia.', href: '/comunidade', link: 'Ver membros', icon: Users },
+              { number: '03', title: 'Comece sua jornada', description: 'Crie seu acesso com passaporte e escolha um curso para entrar como Convidado.', href: '/cadastro', link: 'Criar acesso', icon: GraduationCap },
+            ].map((step) => (
+              <Link key={step.number} href={step.href} className="group border border-white/10 bg-graphite/70 p-5 transition hover:-translate-y-1 hover:border-royal-gold/35 hover:bg-graphite sm:p-6">
+                <div className="mb-5 flex items-center justify-between">
+                  <span className="text-[10px] font-bold tracking-[0.24em] text-royal-gold/70">PASSO {step.number}</span>
+                  <step.icon size={18} className="text-royal-gold transition-transform group-hover:scale-110" />
+                </div>
+                <h3 className="text-base font-bold text-white">{step.title}</h3>
+                <p className="mt-2 min-h-12 text-xs leading-5 text-white/50">{step.description}</p>
+                <span className="mt-5 inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-royal-gold">{step.link}<ArrowRight size={13} className="transition-transform group-hover:translate-x-1" /></span>
+              </Link>
+            ))}
+          </div>
+          <p className="mt-5 text-[11px] leading-5 text-white/40">O cadastro com passaporte libera acesso inicial como Convidado. Cadastros iniciados com Google aguardam aprovação da administração. Cargos e progressão seguem as regras da fraternidade. Esta é uma experiência de roleplay no universo de GTA RP.</p>
         </div>
       </section>
 
