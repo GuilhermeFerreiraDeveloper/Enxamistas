@@ -17,7 +17,14 @@ const { StorageService, storageService } = require('../dist/services/storage.ser
 const { CinematicService, extractYoutubeId } = require('../dist/services/cinematic.service.js');
 const { InstitutionalService } = require('../dist/services/institutional.service.js');
 const { ProfileService } = require('../dist/services/profile.service.js');
-const { roleMiddleware } = require('../dist/middlewares/role.middleware.js');
+const { roleMiddleware, permissionMiddleware } = require('../dist/middlewares/role.middleware.js');
+const { rateLimit } = require('../dist/middlewares/rateLimit.middleware.js');
+const { authMiddleware } = require('../dist/middlewares/auth.middleware.js');
+const { csrfMiddleware } = require('../dist/middlewares/csrf.middleware.js');
+const { env } = require('../dist/config/env.js');
+const jwt = require('jsonwebtoken');
+const { parseCookies } = require('../dist/socket/socket.js');
+const { isPrivateProofKey } = require('../dist/routes/upload.routes.js');
 
 describe('Enxamistas Critical Suite', () => {
   const authService = new AuthService();
@@ -58,6 +65,9 @@ describe('Enxamistas Critical Suite', () => {
       mainCourseId: 'course-1',
     });
     assert.equal(valid.passport, '101');
+    assert.throws(() => shared.updateProfileSchema.parse({ avatar: 'javascript:alert(1)' }));
+    assert.throws(() => shared.postSchema.parse({ content: 'post', media: [{ url: 'data:text/html,hi', type: 'VIDEO' }] }));
+    assert.throws(() => shared.materialSchema.parse({ title: 'Link', url: 'javascript:alert(1)', type: 'LINK' }));
 
     const publicProfile = shared.updateProfileSchema.parse({
       nickname: 'Abelha Neon',
@@ -202,7 +212,7 @@ describe('Enxamistas Critical Suite', () => {
         passport: '202',
         bio: 'Updated by staff',
         favoriteFilm: '',
-      }, 'staff-user');
+      }, 'staff-user', shared.UserRole.STAFF_ZANGAO);
       assert.equal(result.id, 'member-user');
       assert.equal(userUpdate.data.passport, '202');
       assert.equal(profileUpdate.data.name, 'New Member Name');
@@ -240,7 +250,7 @@ describe('Enxamistas Critical Suite', () => {
 
     try {
       const result = await adminService.completeMemberCourse(
-        'member-profile', 'course-1', { notes: 'Approved by admin', emitMedal: true }, 'staff-user', 'staff-profile'
+        'member-profile', 'course-1', { notes: 'Approved by admin', emitMedal: true }, 'staff-user', 'staff-profile', shared.UserRole.STAFF_ZANGAO
       );
       assert.equal(result.status, 'APPROVED');
       assert.equal(enrollmentArgs.create.status, 'COMPLETED');
@@ -279,11 +289,11 @@ describe('Enxamistas Critical Suite', () => {
 
     try {
       await assert.rejects(
-        () => adminService.completeMemberCourse('member-profile', 'course-1', { status: 'REJECTED' }, 'staff-user', 'staff-profile'),
+        () => adminService.completeMemberCourse('member-profile', 'course-1', { status: 'REJECTED' }, 'staff-user', 'staff-profile', shared.UserRole.STAFF_ZANGAO),
         /motivo da reprovação/
       );
       const result = await adminService.completeMemberCourse(
-        'member-profile', 'course-1', { status: 'REJECTED', notes: 'Presença insuficiente' }, 'staff-user', 'staff-profile'
+        'member-profile', 'course-1', { status: 'REJECTED', notes: 'Presença insuficiente' }, 'staff-user', 'staff-profile', shared.UserRole.STAFF_ZANGAO
       );
       assert.equal(result.status, 'REJECTED');
       assert.equal(enrollmentArgs.data.status, 'ACTIVE');
@@ -317,17 +327,19 @@ describe('Enxamistas Critical Suite', () => {
     prisma.userMedal.delete = async (args) => { deleteArgs = args; return args; };
 
     try {
+      const memberProfileId = '123e4567-e89b-12d3-a456-426614174001';
       const granted = await adminService.grantMemberMedal(
-        'member-profile',
+        memberProfileId,
         { medalId: '123e4567-e89b-12d3-a456-426614174000', reason: 'Grande contribuição' },
         'staff-user',
-        'staff-profile'
+        'staff-profile',
+        shared.UserRole.STAFF_ZANGAO
       );
       assert.equal(granted.id, 'user-medal-1');
-      assert.equal(createArgs.data.profileId, 'member-profile');
+      assert.equal(createArgs.data.profileId, memberProfileId);
       assert.equal(createArgs.data.reason, 'Grande contribuição');
 
-      const removed = await adminService.removeMemberMedal('member-profile', 'user-medal-1', 'staff-user');
+      const removed = await adminService.removeMemberMedal(memberProfileId, 'user-medal-1', 'staff-user', shared.UserRole.STAFF_ZANGAO);
       assert.equal(removed.removed, true);
       assert.equal(deleteArgs.where.id, 'user-medal-1');
     } finally {
@@ -401,6 +413,24 @@ describe('Enxamistas Critical Suite', () => {
     );
   });
 
+  it('Password change verifies the current secret and rotates the JWT session version', async () => {
+    const originals = { findUnique: prisma.user.findUnique, update: prisma.user.update };
+    const oldHash = await argon2.hash('old-password');
+    let updateArgs;
+    prisma.user.findUnique = async () => ({ id: 'password-user', password: oldHash, tokenVersion: 4 });
+    prisma.user.update = async (args) => { updateArgs = args; return { id: 'password-user', tokenVersion: 5 }; };
+    try {
+      await assert.rejects(() => authService.changePassword('password-user', 'wrong-password', 'new-password-123'), /Senha atual incorreta/);
+      const token = await authService.changePassword('password-user', 'old-password', 'new-password-123');
+      assert.equal(updateArgs.data.tokenVersion.increment, 1);
+      assert.equal(await argon2.verify(updateArgs.data.password, 'new-password-123'), true);
+      assert.equal(jwt.verify(token, env.JWT_SECRET).tokenVersion, 5);
+    } finally {
+      prisma.user.findUnique = originals.findUnique;
+      prisma.user.update = originals.update;
+    }
+  });
+
   it('RBAC middleware blocks CONVIDADO from leadership routes and AdminService blocks self-role alteration', async () => {
     const middleware = roleMiddleware(shared.UserRole.ABELHA_PRINCESA);
     let statusCode = 200;
@@ -432,6 +462,40 @@ describe('Enxamistas Critical Suite', () => {
         ),
       /próprio cargo/
     );
+  });
+
+  it('Uses database RBAC when roles are seeded and rate-limits logins by passport across IPs', async () => {
+    const originals = {
+      roleFind: prisma.role.findUnique,
+      permissionFind: prisma.rolePermission.findFirst,
+      roleCount: prisma.role.count,
+    };
+    prisma.role.findUnique = async () => ({ id: 'seeded-role' });
+    prisma.rolePermission.findFirst = async () => null;
+    prisma.role.count = async () => 1;
+    let deniedStatus = null;
+    let passed = false;
+    try {
+      await permissionMiddleware('radio.manage', shared.UserRole.ABELHA_PRINCESA)(
+        { user: { id: 'role-user', role: shared.UserRole.ABELHA_RAINHA, permissions: [] } },
+        { status(code) { deniedStatus = code; return { json() {} }; } },
+        () => { passed = true; }
+      );
+      assert.equal(deniedStatus, 403);
+      assert.equal(passed, false);
+
+      const limiter = rateLimit({ windowMs: 60_000, max: 1, keyPrefix: 'test_passport', passportField: 'passport' });
+      let firstPassed = false;
+      limiter({ ip: '192.0.2.1', body: { passport: '12345' }, socket: {} }, { status() { return this; }, json() {} }, () => { firstPassed = true; });
+      assert.equal(firstPassed, true);
+      let limitedStatus = null;
+      limiter({ ip: '198.51.100.2', body: { passport: '12345' }, socket: {} }, { setHeader() {}, status(code) { limitedStatus = code; return this; }, json() {} }, () => {});
+      assert.equal(limitedStatus, 429);
+    } finally {
+      prisma.role.findUnique = originals.roleFind;
+      prisma.rolePermission.findFirst = originals.permissionFind;
+      prisma.role.count = originals.roleCount;
+    }
   });
 
   it('AcademicService enforces proof privacy, rejection reason, and prevents duplicate medals', async () => {
@@ -497,6 +561,20 @@ describe('Enxamistas Critical Suite', () => {
       () => storage.validateFile('proofs', 'image/png', Buffer.from('fake-png-bytes')),
       /PNG válido/
     );
+    const validAudioSignatures = [
+      ['feed', 'image/webp', Buffer.from('RIFF0000WEBP')],
+      ['feed', 'image/gif', Buffer.from('GIF89a')],
+      ['audios', 'audio/mpeg', Buffer.from('ID3\u0004\u0000\u0000')],
+      ['audios', 'audio/ogg', Buffer.from('OggSdata')],
+      ['audios', 'audio/wav', Buffer.from('RIFF0000WAVE')],
+      ['audios', 'audio/mp4', Buffer.from('0000ftyp')],
+      ['audios', 'audio/aac', Buffer.from([0xff, 0xf1, 0x50, 0x80])],
+    ];
+    for (const [scope, type, buffer] of validAudioSignatures) storage.validateFile(scope, type, buffer);
+    for (const [scope, type] of validAudioSignatures) {
+      const invalid = Buffer.from('not-a-valid-file-signature');
+      assert.throws(() => storage.validateFile(scope, type, invalid), /válido/);
+    }
 
     await assert.rejects(
       () =>
@@ -538,7 +616,7 @@ describe('Enxamistas Critical Suite', () => {
     };
 
     try {
-      await storage.uploadRadioFile('123456/song.mp3', Buffer.from('audio'));
+      await storage.uploadRadioFile('123456/song.mp3', Buffer.from('ID3\u0004\u0000\u0000'));
       assert.deepEqual(await storage.listRadioFiles(), ['123456/song.mp3']);
       await storage.deleteRadioFile('123456/song.mp3');
       assert.equal(commands.find((command) => command.constructor.name === 'PutObjectCommand').input.Key, 'musicas/123456/song.mp3');
@@ -944,5 +1022,92 @@ describe('Enxamistas Critical Suite', () => {
         }),
       /MP4\/MOV válido/
     );
+  });
+
+  it('Clears previous role assignments when changing a user role', async () => {
+    const originals = {
+      findUnique: prisma.user.findUnique,
+      transaction: prisma.$transaction,
+      userUpdate: prisma.user.update,
+      assignmentDelete: prisma.userRoleAssignment.deleteMany,
+      roleFind: prisma.role.findUnique,
+    };
+    let deletedAssignments;
+    const transactionOrder = [];
+    prisma.user.findUnique = async () => ({ id: 'target-user', passport: '123', role: shared.UserRole.CONVIDADO, profile: null });
+    prisma.$transaction = async (callback) => callback(prisma);
+    prisma.user.update = async (args) => { transactionOrder.push('user.update'); return { id: 'target-user', passport: '123', role: args.data.role }; };
+    prisma.userRoleAssignment.deleteMany = async (args) => { transactionOrder.push('assignments.delete'); deletedAssignments = args; return { count: 1 }; };
+    prisma.role.findUnique = async () => null;
+    try {
+      await adminService.changeUserRole('target-user', { role: shared.UserRole.ABELHA_OPERARIA }, 'staff-user', shared.UserRole.STAFF_ZANGAO);
+      assert.deepEqual(deletedAssignments, { where: { userId: 'target-user' } });
+      assert.deepEqual(transactionOrder.slice(0, 2), ['assignments.delete', 'user.update']);
+    } finally {
+      prisma.user.findUnique = originals.findUnique;
+      prisma.$transaction = originals.transaction;
+      prisma.user.update = originals.userUpdate;
+      prisma.userRoleAssignment.deleteMany = originals.assignmentDelete;
+      prisma.role.findUnique = originals.roleFind;
+    }
+  });
+
+  it('Blocks lower-ranked administrators from changing equal-or-higher-ranked members', async () => {
+    const originalFindUnique = prisma.user.findUnique;
+    prisma.user.findUnique = async () => ({ id: 'member-user', role: shared.UserRole.ABELHA_RAINHA, profile: { id: 'member-profile' } });
+    try {
+      await assert.rejects(
+        () => adminService.updateMember('member-user', { bio: 'forbidden' }, 'staff-user', shared.UserRole.ABELHA_OPERARIA),
+        (error) => error.code === 'HIERARCHY_FORBIDDEN'
+      );
+    } finally {
+      prisma.user.findUnique = originalFindUnique;
+    }
+  });
+
+  it('Validates private proof paths and tolerates malformed socket cookies', () => {
+    assert.equal(isPrivateProofKey('proofs/123e4567-e89b-12d3-a456-426614174000/123e4567-e89b-12d3-a456-426614174001.webp'), true);
+    assert.equal(isPrivateProofKey('proofs/123e4567-e89b-12d3-a456-426614174000/../payload.webp'), false);
+    assert.deepEqual(parseCookies('token=%E0%A4%A; theme=dark'), { theme: 'dark' });
+  });
+
+  it('Rejects stale JWT token versions and enforces production CSRF origins', async () => {
+    const originalFindUnique = prisma.user.findUnique;
+    const previousNodeEnv = env.NODE_ENV;
+    let statusCode = null;
+    let passed = false;
+    const token = jwt.sign({ userId: 'user-1', tokenVersion: 1 }, env.JWT_SECRET);
+    prisma.user.findUnique = async () => ({ id: 'user-1', tokenVersion: 2 });
+    try {
+      await authMiddleware(
+        { cookies: { token } },
+        { status(code) { statusCode = code; return { json() {} }; } },
+        () => { passed = true; }
+      );
+      assert.equal(statusCode, 401);
+      assert.equal(passed, false);
+
+      env.NODE_ENV = 'production';
+      let csrfStatus = null;
+      let csrfPassed = false;
+      csrfMiddleware(
+        { method: 'POST', cookies: { token: 'present' }, get: (name) => name === 'origin' ? 'https://evil.example' : undefined },
+        { status(code) { csrfStatus = code; return { json() {} }; } },
+        () => { csrfPassed = true; }
+      );
+      assert.equal(csrfStatus, 403);
+      assert.equal(csrfPassed, false);
+      const trustedOrigin = new URL(env.FRONTEND_URL.split(',')[0]).origin;
+      let trustedRequestPassed = false;
+      csrfMiddleware(
+        { method: 'PUT', cookies: { token: 'present' }, get: (name) => name === 'referer' ? `${trustedOrigin}/profile` : undefined },
+        { status(code) { csrfStatus = code; return { json() {} }; } },
+        () => { trustedRequestPassed = true; }
+      );
+      assert.equal(trustedRequestPassed, true);
+    } finally {
+      prisma.user.findUnique = originalFindUnique;
+      env.NODE_ENV = previousNodeEnv;
+    }
   });
 });

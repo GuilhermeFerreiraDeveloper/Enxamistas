@@ -8,6 +8,7 @@ import { useToast } from '@/contexts/ToastContext';
 import { useRadio, RadioTrackItem } from '@/contexts/RadioContext';
 import { Button } from '@/components/ui/Button';
 import { RoleHierarchy, UserRole } from '@enxamistas/shared';
+import { safeHref } from '@/lib/utils';
 
 export default function RadioPage() {
   const { user } = useAuth();
@@ -215,9 +216,9 @@ export default function RadioPage() {
                     <div className="flex-1 min-w-0">
                       <p className="font-bold text-white truncate">{req.title}</p>
                       <p className="text-white/50 truncate">{req.artist}</p>
-                      {req.referenceUrl && (
+                      {safeHref(req.referenceUrl) && (
                         <a
-                          href={String(req.referenceUrl)}
+                          href={safeHref(req.referenceUrl)!}
                           target="_blank"
                           rel="noreferrer"
                           className="text-[10px] text-royal-gold/70 truncate block"

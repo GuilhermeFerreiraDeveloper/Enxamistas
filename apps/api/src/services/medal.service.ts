@@ -2,6 +2,7 @@ import { prisma } from '../lib/prisma';
 import { AppError } from '../errors/AppError';
 import { AuditService } from './audit.service';
 import { NotificationService } from './notification.service';
+import { createAchievementSchema, createMedalSchema, emitMedalSchema, grantAchievementSchema } from '@enxamistas/shared';
 
 const notificationService = new NotificationService();
 
@@ -26,7 +27,8 @@ export class MedalService {
     return { medals, achievements };
   }
 
-  async createMedal(courseId: string, data: any) {
+  async createMedal(courseId: string, rawData: unknown) {
+    const data = createMedalSchema.parse(rawData);
     return prisma.courseMedal.upsert({
       where: { courseId },
       update: {
@@ -46,6 +48,10 @@ export class MedalService {
   }
 
   async emitMedal(profileId: string, medalId: string, emittedById: string, reason?: string, actorUserId?: string) {
+    const data = emitMedalSchema.parse({ profileId, medalId, reason });
+    profileId = data.profileId;
+    medalId = data.medalId;
+    reason = data.reason;
     const existing = await prisma.userMedal.findUnique({
       where: { medalId_profileId: { medalId, profileId } },
     });
@@ -95,7 +101,8 @@ export class MedalService {
     });
   }
 
-  async createAchievement(data: any) {
+  async createAchievement(rawData: unknown) {
+    const data = createAchievementSchema.parse(rawData);
     return prisma.achievement.create({
       data: {
         name: data.name,
@@ -115,6 +122,10 @@ export class MedalService {
     reason?: string,
     actorUserId?: string
   ) {
+    const data = grantAchievementSchema.parse({ profileId, achievementId, reason });
+    profileId = data.profileId;
+    achievementId = data.achievementId;
+    reason = data.reason;
     const existing = await prisma.userAchievement.findUnique({
       where: { achievementId_profileId: { achievementId, profileId } },
     });

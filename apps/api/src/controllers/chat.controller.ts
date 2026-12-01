@@ -1,7 +1,6 @@
 import { NextFunction, Response } from 'express';
 import { ChatService } from '../services/chat.service';
-import { messageSchema } from '@enxamistas/shared';
-import { AppError } from '../errors/AppError';
+import { createConversationSchema, messageSchema } from '@enxamistas/shared';
 
 const chatService = new ChatService();
 
@@ -20,10 +19,7 @@ export class ChatController {
 
   async createConversation(req: any, res: Response, next: NextFunction) {
     try {
-      const { profileIds, name, isGroup } = req.body;
-      if (!Array.isArray(profileIds)) {
-        throw new AppError('Lista de participantes inválida.', 400, 'INVALID_PARTICIPANTS');
-      }
+      const { profileIds, name, isGroup } = createConversationSchema.parse(req.body);
       const conversation = await chatService.createConversation(
         req.user.profile.id,
         profileIds,

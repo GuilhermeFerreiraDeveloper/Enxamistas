@@ -24,7 +24,7 @@ import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { RoleBadge } from '@/components/ui/RoleBadge';
 import { FileUploadZone } from '@/components/ui/FileUploadZone';
-import { formatDate } from '@/lib/utils';
+import { formatDate, safeHref } from '@/lib/utils';
 import { RoleHierarchy, UserRole } from '@enxamistas/shared';
 
 const DAYS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
@@ -331,14 +331,16 @@ export default function CourseDetailPage() {
                                 {proof.profile?.name} (#{proof.profile?.user?.passport})
                               </p>
                               <p className="text-white/50">{proof.observation || 'Sem observação'}</p>
-                              <a
-                                href={proof.imageUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-royal-gold underline text-[11px]"
-                              >
-                                Visualizar Comprovante
-                              </a>
+                              {safeHref(proof.imageUrl) && (
+                                <a
+                                  href={safeHref(proof.imageUrl)!}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-royal-gold underline text-[11px]"
+                                >
+                                  Visualizar Comprovante
+                                </a>
+                              )}
                             </div>
                             <div className="flex items-center gap-2">
                               <span className="text-[10px] uppercase font-bold text-white/50">
@@ -397,14 +399,16 @@ export default function CourseDetailPage() {
                     <FileText size={20} className="text-royal-gold shrink-0" />
                     <div className="min-w-0">
                       <p className="text-sm font-bold text-white truncate">{m.title}</p>
-                      <a
-                        href={m.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-xs text-royal-gold underline"
-                      >
-                        Abrir ({m.type})
-                      </a>
+                      {safeHref(m.url) && (
+                        <a
+                          href={safeHref(m.url)!}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-xs text-royal-gold underline"
+                        >
+                          Abrir ({m.type})
+                        </a>
+                      )}
                     </div>
                   </div>
                   {isTeacherOrAdmin && (

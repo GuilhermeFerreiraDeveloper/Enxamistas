@@ -33,18 +33,26 @@ export const permissionMiddleware = (permissionCode: string, fallbackMinRole?: U
     }
 
     // Check DB RolePermission mapped to primary role code
-    const dbMatch = await prisma.rolePermission.findFirst({
-      where: {
-        role: { code: user.role },
-        permission: { code: permissionCode },
-      },
-    });
+    const [roleRecord, dbMatch, roleCount] = await Promise.all([
+      prisma.role.findUnique({
+        where: { code: user.role },
+        select: { id: true },
+      }),
+      prisma.rolePermission.findFirst({
+        where: {
+          role: { code: user.role },
+          permission: { code: permissionCode },
+        },
+      }),
+      prisma.role.count(),
+    ]);
 
     if (dbMatch) {
       return next();
     }
 
-    if (fallbackMinRole) {
+    // Static hierarchy fallback is only for installations with no database roles configured.
+    if (fallbackMinRole && roleCount === 0 && !roleRecord) {
       const userRoleValue = RoleHierarchy[user.role as UserRole] ?? 0;
       if (userRoleValue >= RoleHierarchy[fallbackMinRole]) {
         return next();

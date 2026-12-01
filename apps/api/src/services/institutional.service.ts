@@ -7,6 +7,10 @@ import {
   mansionKeyRequestSchema,
   monthlyHighlightSchema,
   projectSchema,
+  radioRequestSchema,
+  updateMansionSchema,
+  addAlbumMediaSchema,
+  reviewKeyRequestSchema,
   RoleHierarchy,
   UserRole,
 } from '@enxamistas/shared';
@@ -120,7 +124,8 @@ export class InstitutionalService {
     });
   }
 
-  async updateMansion(id: string, data: any, actorUserId: string) {
+  async updateMansion(id: string, rawData: unknown, actorUserId: string) {
+    const data = updateMansionSchema.parse(rawData);
     const updated = await prisma.album.update({
       where: { id },
       data: {
@@ -137,7 +142,8 @@ export class InstitutionalService {
     return updated;
   }
 
-  async addAlbumMedia(albumId: string, data: any, actorUserId: string) {
+  async addAlbumMedia(albumId: string, rawData: unknown, actorUserId: string) {
+    const data = addAlbumMediaSchema.parse(rawData);
     const media = await prisma.albumMedia.create({
       data: {
         albumId,
@@ -154,7 +160,10 @@ export class InstitutionalService {
   }
 
   async deleteAlbumMedia(mediaId: string, actorUserId: string) {
+    const media = await prisma.albumMedia.findUnique({ where: { id: mediaId }, select: { url: true } });
+    if (!media) throw new AppError('Mídia do álbum não encontrada.', 404, 'ALBUM_MEDIA_NOT_FOUND');
     await prisma.albumMedia.delete({ where: { id: mediaId } });
+    await storageService.deleteObjectByUrl(media.url);
     await AuditService.log(actorUserId, 'GALLERY_DELETE_MEDIA', 'AlbumMedia', { mediaId });
   }
 
@@ -198,11 +207,12 @@ export class InstitutionalService {
 
   async reviewKeyRequest(
     requestId: string,
-    status: 'APPROVED' | 'REJECTED',
-    responseNote: string | undefined,
+    rawStatus: 'APPROVED' | 'REJECTED',
+    rawResponseNote: string | undefined,
     reviewerProfileId: string,
     reviewerUserId: string
   ) {
+    const { status, responseNote } = reviewKeyRequestSchema.parse({ status: rawStatus, responseNote: rawResponseNote });
     const req = await prisma.mansionKeyRequest.update({
       where: { id: requestId },
       data: {
@@ -387,6 +397,7 @@ export class InstitutionalService {
     }
 
     await prisma.project.delete({ where: { id } });
+    await storageService.deleteObjectByUrl(project.imageUrl);
   }
 
   // --- GUESTBOOK ---
@@ -506,7 +517,8 @@ export class InstitutionalService {
   // --- RADIO: SISTEMA DE PEDIDOS DE MÚSICAS ---
 
   private getPublicRadioTrackToken(filePath: string) {
-    return createHmac('sha256', env.JWT_SECRET).update(filePath).digest('hex');
+    const secret = env.RADIO_TOKEN_SECRET || createHmac('sha256', env.JWT_SECRET).update('enxamistas:radio-track-token:v1').digest('hex');
+    return createHmac('sha256', secret).update(filePath).digest('hex');
   }
 
   async getPublicRadioData() {
@@ -590,36 +602,11 @@ export class InstitutionalService {
   }
 
   async createRadioRequest(
-    rawData: { title: string; artist: string; referenceUrl?: string },
+    rawData: unknown,
     actorProfileId: string,
     actorUserId: string
   ) {
-    if (!rawData || typeof rawData !== 'object') {
-      throw new AppError('Dados do pedido inválidos.', 400, 'INVALID_REQUEST');
-    }
-
-    const title = typeof rawData.title === 'string' ? rawData.title.trim() : '';
-    const artist = typeof rawData.artist === 'string' ? rawData.artist.trim() : '';
-    const referenceUrl = typeof rawData.referenceUrl === 'string' ? rawData.referenceUrl.trim() : '';
-
-    if (rawData.referenceUrl != null && typeof rawData.referenceUrl !== 'string') {
-      throw new AppError('O link de referência deve ser uma URL válida começando com http:// ou https://.', 400, 'INVALID_REFERENCE_URL');
-    }
-    if (title.length < 2) {
-      throw new AppError('Título da música deve ter pelo menos 2 caracteres.', 400, 'INVALID_TITLE');
-    }
-    if (artist.length < 2) {
-      throw new AppError('Artista deve ter pelo menos 2 caracteres.', 400, 'INVALID_ARTIST');
-    }
-
-    if (referenceUrl) {
-      try {
-        const url = new URL(referenceUrl);
-        if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Invalid protocol');
-      } catch {
-        throw new AppError('O link de referência deve ser uma URL válida começando com http:// ou https://.', 400, 'INVALID_REFERENCE_URL');
-      }
-    }
+    const { title, artist, referenceUrl } = radioRequestSchema.parse(rawData);
 
     const profile = await prisma.profile.findUnique({
       where: { id: actorProfileId },

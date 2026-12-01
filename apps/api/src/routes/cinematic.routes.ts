@@ -9,7 +9,7 @@ const router = Router();
 const controller = new CinematicController();
 
 router.get('/', controller.list);
-router.get('/:id/stream', controller.stream);
+router.get('/:id/stream', rateLimit({ windowMs: 60_000, max: 60, keyPrefix: 'cinematic_stream' }), controller.stream);
 
 router.post(
   '/',

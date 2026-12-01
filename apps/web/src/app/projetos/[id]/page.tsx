@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { ArrowLeft, ExternalLink } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
 import api from '@/lib/api';
-import { formatDate } from '@/lib/utils';
+import { formatDate, safeHref } from '@/lib/utils';
 
 export default function ProjectDetailPage() {
   const params = useParams();
@@ -52,9 +52,9 @@ export default function ProjectDetailPage() {
             <p className="text-sm text-white/80 leading-relaxed whitespace-pre-wrap">
               {project.description}
             </p>
-            {project.link && (
+            {safeHref(project.link) && (
               <a
-                href={project.link}
+                href={safeHref(project.link)!}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="btn-primary inline-flex items-center gap-2"

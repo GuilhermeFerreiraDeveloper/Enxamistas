@@ -4,6 +4,7 @@ import { AppError } from '../errors/AppError';
 import { AuditService } from './audit.service';
 import { env } from '../config/env';
 import { RoleHierarchy, UserRole } from '@enxamistas/shared';
+import { storageService } from './storage.service';
 
 export class ProfileService {
   private getPublicImagePath(imageUrl: string | null) {
@@ -238,7 +239,7 @@ export class ProfileService {
   async updateProfile(userId: string, data: UpdateProfileInput) {
     const currentProfile = await prisma.profile.findUnique({
       where: { userId },
-      select: { id: true },
+      select: { id: true, avatar: true, banner: true },
     });
     if (!currentProfile) throw new AppError('Perfil não encontrado.', 404, 'PROFILE_NOT_FOUND');
 
@@ -291,6 +292,10 @@ export class ProfileService {
       },
     });
 
+    await Promise.all([
+      data.avatar !== undefined && data.avatar !== currentProfile.avatar ? storageService.deleteObjectByUrl(currentProfile.avatar) : Promise.resolve(),
+      data.banner !== undefined && data.banner !== currentProfile.banner ? storageService.deleteObjectByUrl(currentProfile.banner) : Promise.resolve(),
+    ]);
     await AuditService.log(userId, 'PROFILE_UPDATE', 'Profile', { fields: Object.keys(updateData) });
     return updated;
   }

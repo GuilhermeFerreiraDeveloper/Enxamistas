@@ -134,6 +134,12 @@ export class StorageService {
   async uploadRadioFile(relativePath: string, buffer: Buffer): Promise<void> {
     const client = this.getS3Client();
     const key = this.getRadioObjectKey(relativePath);
+    if (!Buffer.isBuffer(buffer) || buffer.length < 4 || !(buffer.subarray(0, 3).toString('ascii') === 'ID3' || (buffer[0] === 0xff && (buffer[1] & 0xe0) === 0xe0))) {
+      throw new AppError('Conteúdo do arquivo não corresponde a um MP3 válido.', 400, 'INVALID_SIGNATURE');
+    }
+    if (buffer.length > 50 * 1024 * 1024) {
+      throw new AppError('Arquivo MP3 excede o limite de 50MB.', 400, 'FILE_TOO_LARGE');
+    }
 
     try {
       await client.send(new HeadObjectCommand({ Bucket: env.STORAGE_BUCKET, Key: key }));
@@ -262,6 +268,27 @@ export class StorageService {
     if (mimeType === 'image/jpeg' && !(buffer[0] === 0xff && buffer[1] === 0xd8)) {
       throw new AppError('Conteúdo do arquivo não corresponde a um JPEG válido.', 400, 'INVALID_SIGNATURE');
     }
+    if (mimeType === 'image/webp' && (buffer.length < 12 || buffer.subarray(0, 4).toString('ascii') !== 'RIFF' || buffer.subarray(8, 12).toString('ascii') !== 'WEBP')) {
+      throw new AppError('Conteúdo do arquivo não corresponde a um WEBP válido.', 400, 'INVALID_SIGNATURE');
+    }
+    if (mimeType === 'image/gif' && !['GIF87a', 'GIF89a'].includes(buffer.subarray(0, 6).toString('ascii'))) {
+      throw new AppError('Conteúdo do arquivo não corresponde a um GIF válido.', 400, 'INVALID_SIGNATURE');
+    }
+    if (mimeType === 'audio/mpeg' && !(buffer.subarray(0, 3).toString('ascii') === 'ID3' || (buffer[0] === 0xff && (buffer[1] & 0xe0) === 0xe0))) {
+      throw new AppError('Conteúdo do arquivo não corresponde a um MP3 válido.', 400, 'INVALID_SIGNATURE');
+    }
+    if (mimeType === 'audio/ogg' && buffer.subarray(0, 4).toString('ascii') !== 'OggS') {
+      throw new AppError('Conteúdo do arquivo não corresponde a um OGG válido.', 400, 'INVALID_SIGNATURE');
+    }
+    if (mimeType === 'audio/wav' && (buffer.length < 12 || buffer.subarray(0, 4).toString('ascii') !== 'RIFF' || buffer.subarray(8, 12).toString('ascii') !== 'WAVE')) {
+      throw new AppError('Conteúdo do arquivo não corresponde a um WAV válido.', 400, 'INVALID_SIGNATURE');
+    }
+    if (mimeType === 'audio/mp4' && (buffer.length < 8 || buffer.subarray(4, 8).toString('ascii') !== 'ftyp')) {
+      throw new AppError('Conteúdo do arquivo não corresponde a um áudio MP4 válido.', 400, 'INVALID_SIGNATURE');
+    }
+    if (mimeType === 'audio/aac' && !(buffer.length > 1 && buffer[0] === 0xff && (buffer[1] & 0xf6) === 0xf0)) {
+      throw new AppError('Conteúdo do arquivo não corresponde a um AAC válido.', 400, 'INVALID_SIGNATURE');
+    }
     if (mimeType === 'application/pdf' && buffer.subarray(0, 4).toString('ascii') !== '%PDF') {
       throw new AppError('Conteúdo do arquivo não corresponde a um PDF válido.', 400, 'INVALID_SIGNATURE');
     }
@@ -363,7 +390,31 @@ export class StorageService {
     };
   }
 
-  async fetchPrivateObject(key: string): Promise<{ buffer: Buffer; contentType: string }> {
+  async deleteObjectByUrl(rawUrl: string | null | undefined): Promise<void> {
+    if (!rawUrl) return;
+    let key: string | null = null;
+    if (rawUrl.startsWith('uploads/')) {
+      key = rawUrl.slice('uploads/'.length);
+    } else {
+      try {
+        const objectUrl = new URL(rawUrl);
+        const endpoint = new URL(env.STORAGE_ENDPOINT);
+        const bucketPrefix = `${endpoint.pathname.replace(/\/$/, '')}/${env.STORAGE_BUCKET}/`;
+        if (objectUrl.origin === endpoint.origin && objectUrl.pathname.startsWith(bucketPrefix)) {
+          key = decodeURIComponent(objectUrl.pathname.slice(bucketPrefix.length));
+        }
+      } catch {
+        return;
+      }
+    }
+
+    if (!key || !/^(avatars|profile|feed|events|materials|proofs|gallery|projects|cinematics|audios)\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp|gif|pdf|mp4|webm|mov|mp3|ogg|wav|m4a|aac)$/i.test(key)) {
+      return;
+    }
+    await this.getS3Client().send(new DeleteObjectCommand({ Bucket: env.STORAGE_BUCKET, Key: key }));
+  }
+
+  async fetchPrivateObject(key: string): Promise<{ body: ReadableStream<Uint8Array>; contentType: string }> {
     if (!this.isConfigured()) {
       throw new AppError('Storage S3 não configurado.', 503, 'STORAGE_NOT_CONFIGURED');
     }
@@ -409,9 +460,11 @@ export class StorageService {
       throw new AppError('Arquivo privado não encontrado no storage.', 404, 'FILE_NOT_FOUND');
     }
 
-    const arrayBuf = await response.arrayBuffer();
+    if (!response.body) {
+      throw new AppError('O armazenamento não retornou o conteúdo do arquivo.', 502, 'STORAGE_EMPTY_RESPONSE');
+    }
     return {
-      buffer: Buffer.from(arrayBuf),
+      body: response.body,
       contentType: response.headers.get('content-type') || 'application/octet-stream',
     };
   }

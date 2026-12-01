@@ -9,15 +9,18 @@ import { messageSchema } from '@enxamistas/shared';
 const chatService = new ChatService();
 let ioInstance: Server | null = null;
 
-function parseCookies(cookieHeader?: string): Record<string, string> {
+export function parseCookies(cookieHeader?: string): Record<string, string> {
   const result: Record<string, string> = {};
   if (!cookieHeader) return result;
   for (const part of cookieHeader.split(';')) {
     const idx = part.indexOf('=');
     if (idx > 0) {
       const k = part.slice(0, idx).trim();
-      const v = decodeURIComponent(part.slice(idx + 1).trim());
-      result[k] = v;
+      try {
+        result[k] = decodeURIComponent(part.slice(idx + 1).trim());
+      } catch {
+        continue;
+      }
     }
   }
   return result;
@@ -41,19 +44,20 @@ export function initSocketIO(server: http.Server): Server {
       const token = cookies.token || (socket.handshake.auth?.token as string | undefined);
       if (!token) return next(new Error('Não autorizado'));
 
-      const decoded = jwt.verify(token, env.JWT_SECRET) as { userId: string };
+      const decoded = jwt.verify(token, env.JWT_SECRET) as { userId: string; tokenVersion?: number };
       const user = await prisma.user.findUnique({
         where: { id: decoded.userId },
         select: {
           id: true,
           passport: true,
           role: true,
+          tokenVersion: true,
           isSuspended: true,
           profile: { select: { id: true, name: true, avatar: true } },
         },
       });
 
-      if (!user || user.isSuspended || !user.profile) {
+      if (!user || user.isSuspended || !user.profile || decoded.tokenVersion === undefined || decoded.tokenVersion !== user.tokenVersion) {
         return next(new Error('Acesso negado'));
       }
 
@@ -88,6 +92,10 @@ export function initSocketIO(server: http.Server): Server {
       }
     });
 
+    socket.on('disconnect', () => {
+      lastMessageAt.delete(profileId);
+    });
+
     socket.on(
       'send_message',
       async (
@@ -102,6 +110,15 @@ export function initSocketIO(server: http.Server): Server {
             return;
           }
           lastMessageAt.set(profileId, now);
+          const currentUser = await prisma.user.findUnique({
+            where: { id: user.id },
+            select: { isSuspended: true, tokenVersion: true },
+          });
+          if (!currentUser || currentUser.isSuspended || currentUser.tokenVersion !== user.tokenVersion) {
+            socket.disconnect(true);
+            ack?.({ ok: false, error: 'Acesso negado.' });
+            return;
+          }
 
           const validated = messageSchema.parse({
             content: payload.content,

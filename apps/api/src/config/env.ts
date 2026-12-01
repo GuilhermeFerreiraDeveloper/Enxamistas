@@ -25,6 +25,7 @@ export const env = {
   DATABASE_URL: process.env.DATABASE_URL || '',
   DIRECT_URL: process.env.DIRECT_URL || '',
   JWT_SECRET: jwtSecret || 'dev-only-insecure-secret-replace-in-env',
+  RADIO_TOKEN_SECRET: process.env.RADIO_TOKEN_SECRET || '',
   FRONTEND_URL: process.env.FRONTEND_URL || 'http://localhost:3000',
   STORAGE_ENDPOINT: process.env.STORAGE_ENDPOINT || '',
   STORAGE_BUCKET: process.env.STORAGE_BUCKET || '',

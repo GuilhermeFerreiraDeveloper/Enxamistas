@@ -5,18 +5,34 @@ import {
   adminCourseCompletionSchema,
   adminMemberUpdateSchema,
   adminMemberMedalSchema,
+  createRoleSchema,
   roleChangeSchema,
   suspendUserSchema,
+  updateReportSchema,
+  updateRolePermissionsSchema,
+  updateSettingsSchema,
 } from '@enxamistas/shared';
 import { AppError } from '../errors/AppError';
 import { AuditService } from './audit.service';
 import { NotificationService } from './notification.service';
 import { MedalService } from './medal.service';
+import { getIO } from '../socket/socket';
 
 const notificationService = new NotificationService();
 const medalService = new MedalService();
 
 export class AdminService {
+  private assertCanManageTarget(actorRole: UserRole | undefined, targetRole: UserRole | undefined, message: string) {
+    if (actorRole === UserRole.STAFF_ZANGAO) return;
+    if (!actorRole || !targetRole) {
+      throw new AppError(message, 403, 'HIERARCHY_FORBIDDEN');
+    }
+    const actorLevel = RoleHierarchy[actorRole] ?? 0;
+    const targetLevel = RoleHierarchy[targetRole] ?? 0;
+    if (targetLevel >= actorLevel) {
+      throw new AppError(message, 403, 'HIERARCHY_FORBIDDEN');
+    }
+  }
   async getDashboardMetrics() {
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
@@ -134,7 +150,7 @@ export class AdminService {
     });
   }
 
-  async updateMember(targetUserId: string, rawData: any, actorUserId: string) {
+  async updateMember(targetUserId: string, rawData: any, actorUserId: string, actorRole?: UserRole) {
     const data = adminMemberUpdateSchema.parse(rawData);
     const { name, passport, ...profileData } = data;
     const target = await prisma.user.findUnique({
@@ -143,13 +159,27 @@ export class AdminService {
     });
     if (!target?.profile) throw new AppError('Membro ou perfil não encontrado.', 404, 'MEMBER_NOT_FOUND');
 
+    if (targetUserId !== actorUserId) {
+      this.assertCanManageTarget(
+        actorRole,
+        target.role as UserRole,
+        'Sem hierarquia para editar dados de um membro com cargo igual ou superior ao seu.'
+      );
+    }
+
     const normalizedProfileData = Object.fromEntries(
       Object.entries(profileData).map(([key, value]) => [key, value === '' ? null : value])
     );
     if (name !== undefined) normalizedProfileData.name = name;
     const updated = await prisma.$transaction(async (tx) => {
       if (passport !== undefined) {
-        await tx.user.update({ where: { id: targetUserId }, data: { passport } });
+        await tx.user.update({
+          where: { id: targetUserId },
+          data: {
+            passport,
+            ...(passport !== target.passport ? { tokenVersion: { increment: 1 } } : {}),
+          },
+        });
       }
       if (Object.keys(normalizedProfileData).length > 0) {
         await tx.profile.update({ where: { id: target.profile!.id }, data: normalizedProfileData });
@@ -206,20 +236,24 @@ export class AdminService {
     }
 
     const previousRole = targetUser.role;
-    const updated = await prisma.user.update({
-      where: { id: targetUserId },
-      data: { role: newRole },
-      select: { id: true, passport: true, role: true },
-    });
+    const updated = await prisma.$transaction(async (tx) => {
+      await tx.userRoleAssignment.deleteMany({ where: { userId: targetUserId } });
 
-    const roleEntity = await prisma.role.findUnique({ where: { code: newRole } });
-    if (roleEntity) {
-      await prisma.userRoleAssignment.upsert({
-        where: { userId_roleId: { userId: targetUserId, roleId: roleEntity.id } },
-        update: { assignedById: actorUserId, assignedAt: new Date() },
-        create: { userId: targetUserId, roleId: roleEntity.id, assignedById: actorUserId },
+      const userUpdated = await tx.user.update({
+        where: { id: targetUserId },
+        data: { role: newRole, tokenVersion: { increment: 1 } },
+        select: { id: true, passport: true, role: true },
       });
-    }
+
+      const roleEntity = await tx.role.findUnique({ where: { code: newRole } });
+      if (roleEntity) {
+        await tx.userRoleAssignment.create({
+          data: { userId: targetUserId, roleId: roleEntity.id, assignedById: actorUserId },
+        });
+      }
+
+      return userUpdated;
+    });
 
     await AuditService.log(actorUserId, 'ADMIN_ROLE_CHANGE', 'User', {
       targetUserId,
@@ -246,25 +280,32 @@ export class AdminService {
     }
 
     const { isSuspended, reason } = suspendUserSchema.parse(rawBody);
-    const targetUser = await prisma.user.findUnique({ where: { id: targetUserId } });
+    const targetUser = await prisma.user.findUnique({
+      where: { id: targetUserId },
+      include: { profile: { select: { id: true } } },
+    });
     if (!targetUser) throw new AppError('Usuário não encontrado.', 404, 'USER_NOT_FOUND');
 
-    if (
-      actorRole !== UserRole.STAFF_ZANGAO &&
-      (RoleHierarchy[targetUser.role as UserRole] ?? 0) >= (RoleHierarchy[actorRole] ?? 0)
-    ) {
-      throw new AppError('Sem hierarquia para suspender este membro.', 403, 'HIERARCHY_FORBIDDEN');
-    }
+    this.assertCanManageTarget(
+      actorRole,
+      targetUser.role as UserRole,
+      'Sem hierarquia para suspender este membro.'
+    );
 
     const updated = await prisma.user.update({
       where: { id: targetUserId },
       data: {
         isSuspended,
+        tokenVersion: { increment: 1 },
         suspendedAt: isSuspended ? new Date() : null,
         suspendedReason: isSuspended ? reason || 'Suspenso pela administração' : null,
       },
       select: { id: true, passport: true, isSuspended: true, suspendedReason: true },
     });
+
+    if (isSuspended && targetUser.profile?.id) {
+      getIO()?.in(`profile:${targetUser.profile.id}`).disconnectSockets(true);
+    }
 
     await AuditService.log(
       actorUserId,
@@ -276,9 +317,29 @@ export class AdminService {
     return updated;
   }
 
-  async changeMemberMainCourse(targetProfileId: string, courseId: string, actorUserId: string) {
-    const course = await prisma.course.findUnique({ where: { id: courseId } });
+  async changeMemberMainCourse(
+    targetProfileId: string,
+    courseId: string,
+    actorUserId: string,
+    actorRole?: UserRole
+  ) {
+    const [course, targetProfile] = await Promise.all([
+      prisma.course.findUnique({ where: { id: courseId } }),
+      prisma.profile.findUnique({
+        where: { id: targetProfileId },
+        select: { id: true, userId: true, user: { select: { role: true } } },
+      }),
+    ]);
     if (!course) throw new AppError('Curso não encontrado', 404, 'COURSE_NOT_FOUND');
+    if (!targetProfile) throw new AppError('Membro não encontrado.', 404, 'MEMBER_NOT_FOUND');
+
+    if (targetProfile.userId !== actorUserId) {
+      this.assertCanManageTarget(
+        actorRole,
+        targetProfile.user?.role as UserRole,
+        'Sem hierarquia para alterar o curso principal deste membro.'
+      );
+    }
 
     const updated = await prisma.$transaction(async (tx) => {
       await tx.courseEnrollment.updateMany({
@@ -311,18 +372,30 @@ export class AdminService {
     courseId: string,
     rawData: any,
     actorUserId: string,
-    actorProfileId: string | undefined
+    actorProfileId: string | undefined,
+    actorRole?: UserRole
   ) {
     const { status, notes, emitMedal } = adminCourseCompletionSchema.parse(rawData);
     if (status === 'REJECTED' && (!notes || notes.trim().length < 3)) {
       throw new AppError('Informe o motivo da reprovação (mínimo de 3 caracteres).', 400, 'REJECTION_REASON_REQUIRED');
     }
     const [profile, course] = await Promise.all([
-      prisma.profile.findUnique({ where: { id: targetProfileId }, select: { id: true, name: true, mainCourseId: true } }),
+      prisma.profile.findUnique({
+        where: { id: targetProfileId },
+        select: { id: true, name: true, mainCourseId: true, userId: true, user: { select: { role: true } } },
+      }),
       prisma.course.findUnique({ where: { id: courseId }, include: { medal: true } }),
     ]);
     if (!profile) throw new AppError('Membro não encontrado.', 404, 'MEMBER_NOT_FOUND');
     if (!course) throw new AppError('Curso não encontrado.', 404, 'COURSE_NOT_FOUND');
+
+    if (profile.userId && profile.userId !== actorUserId) {
+      this.assertCanManageTarget(
+        actorRole,
+        profile.user?.role as UserRole,
+        'Sem hierarquia para revisar curso de um membro com cargo igual ou superior ao seu.'
+      );
+    }
 
     const completion = await prisma.$transaction(async (tx) => {
       if (status === 'APPROVED') {
@@ -408,17 +481,53 @@ export class AdminService {
     return completion;
   }
 
-  async grantMemberMedal(targetProfileId: string, rawData: any, actorUserId: string, actorProfileId: string) {
+  async grantMemberMedal(
+    targetProfileId: string,
+    rawData: any,
+    actorUserId: string,
+    actorProfileId: string,
+    actorRole?: UserRole
+  ) {
     const { medalId, reason } = adminMemberMedalSchema.parse(rawData);
+    if (actorRole !== UserRole.STAFF_ZANGAO) {
+      const targetProfile = await prisma.profile.findUnique({
+        where: { id: targetProfileId },
+        select: { userId: true, user: { select: { role: true } } },
+      });
+      if (!targetProfile) throw new AppError('Membro não encontrado.', 404, 'MEMBER_NOT_FOUND');
+      if (targetProfile.userId !== actorUserId) {
+        this.assertCanManageTarget(
+          actorRole,
+          targetProfile.user?.role as UserRole,
+          'Sem hierarquia para conceder medalha a este membro.'
+        );
+      }
+    }
     return medalService.emitMedal(targetProfileId, medalId, actorProfileId, reason, actorUserId);
   }
 
-  async removeMemberMedal(targetProfileId: string, userMedalId: string, actorUserId: string) {
+  async removeMemberMedal(
+    targetProfileId: string,
+    userMedalId: string,
+    actorUserId: string,
+    actorRole?: UserRole
+  ) {
     const assignedMedal = await prisma.userMedal.findFirst({
       where: { id: userMedalId, profileId: targetProfileId },
-      include: { medal: { select: { name: true } } },
+      include: {
+        medal: { select: { name: true } },
+        profile: { select: { userId: true, user: { select: { role: true } } } },
+      },
     });
     if (!assignedMedal) throw new AppError('Medalha não encontrada para este membro.', 404, 'MEMBER_MEDAL_NOT_FOUND');
+
+    if (assignedMedal.profile?.userId && assignedMedal.profile.userId !== actorUserId) {
+      this.assertCanManageTarget(
+        actorRole,
+        assignedMedal.profile.user?.role as UserRole,
+        'Sem hierarquia para remover medalha deste membro.'
+      );
+    }
 
     await prisma.userMedal.delete({ where: { id: userMedalId } });
     await AuditService.log(actorUserId, 'ADMIN_REMOVE_MEMBER_MEDAL', 'UserMedal', {
@@ -452,7 +561,8 @@ export class AdminService {
     return { roles, permissions };
   }
 
-  async createRole(data: { code: string; name: string; description?: string; level: number }, actorUserId: string) {
+  async createRole(rawData: any, actorUserId: string) {
+    const data = createRoleSchema.parse(rawData);
     const role = await prisma.role.create({
       data: {
         code: data.code.toUpperCase().replace(/\s+/g, '_'),
@@ -466,7 +576,10 @@ export class AdminService {
     return role;
   }
 
-  async setRolePermissions(roleId: string, permissionIds: string[], actorUserId: string) {
+  async setRolePermissions(roleId: string, rawBody: any, actorUserId: string) {
+    const { permissionIds } = updateRolePermissionsSchema.parse(
+      Array.isArray(rawBody) ? { permissionIds: rawBody } : rawBody
+    );
     await prisma.$transaction([
       prisma.rolePermission.deleteMany({ where: { roleId } }),
       ...(permissionIds.length
@@ -520,11 +633,15 @@ export class AdminService {
 
   async updateReport(
     reportId: string,
-    status: 'PENDING' | 'ANALYZING' | 'RESOLVED' | 'REJECTED',
-    resolutionNote: string | undefined,
+    rawStatus: any,
+    rawResolutionNote: any,
     analystProfileId: string,
     actorUserId: string
   ) {
+    const { status, resolutionNote } = updateReportSchema.parse({
+      status: rawStatus,
+      resolutionNote: rawResolutionNote,
+    });
     const updated = await prisma.report.update({
       where: { id: reportId },
       data: { status, resolutionNote, analystId: analystProfileId },
@@ -559,9 +676,11 @@ export class AdminService {
     return prisma.setting.findMany({ orderBy: { key: 'asc' } });
   }
 
-  async upsertSettings(entries: Record<string, string>, actorUserId: string) {
+  async upsertSettings(rawEntries: Record<string, unknown>, actorUserId: string) {
+    const entries = updateSettingsSchema.parse(rawEntries || {});
+    const validEntries = Object.entries(entries).filter(([, value]) => value !== undefined) as Array<[string, string]>;
     await Promise.all(
-      Object.entries(entries).map(([key, value]) =>
+      validEntries.map(([key, value]) =>
         prisma.setting.upsert({
           where: { key },
           update: { value: String(value) },
@@ -570,7 +689,7 @@ export class AdminService {
       )
     );
     await AuditService.log(actorUserId, 'ADMIN_UPDATE_SETTINGS', 'Setting', {
-      keys: Object.keys(entries),
+      keys: validEntries.map(([key]) => key),
     });
     return this.getSettings();
   }

@@ -1,6 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import { AuthService } from '../services/auth.service';
-import { registerSchema, loginSchema } from '@enxamistas/shared';
+import { changePasswordSchema, registerSchema, loginSchema } from '@enxamistas/shared';
 import { env } from '../config/env';
 
 const authService = new AuthService();
@@ -35,6 +35,17 @@ export class AuthController {
 
       res.cookie('token', token, getCookieOptions());
       res.status(200).json({ message: 'Login realizado com sucesso' });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async changePassword(req: any, res: Response, next: NextFunction) {
+    try {
+      const data = changePasswordSchema.parse(req.body);
+      const token = await authService.changePassword(req.user.id, data.currentPassword, data.newPassword);
+      res.cookie('token', token, getCookieOptions());
+      res.status(200).json({ message: 'Senha alterada com sucesso.' });
     } catch (error) {
       next(error);
     }

@@ -23,7 +23,9 @@ export class AdminController {
 
   async updateMember(req: any, res: Response, next: NextFunction) {
     try {
-      res.status(200).json(await adminService.updateMember(req.params.userId, req.body, req.user.id));
+      res.status(200).json(
+        await adminService.updateMember(req.params.userId, req.body, req.user.id, req.user.role)
+      );
     } catch (error) {
       next(error);
     }
@@ -36,7 +38,8 @@ export class AdminController {
         req.params.courseId,
         req.body,
         req.user.id,
-        req.user.profile?.id
+        req.user.profile?.id,
+        req.user.role
       ));
     } catch (error) {
       next(error);
@@ -49,7 +52,8 @@ export class AdminController {
         req.params.profileId,
         req.body,
         req.user.id,
-        req.user.profile.id
+        req.user.profile.id,
+        req.user.role
       ));
     } catch (error) {
       next(error);
@@ -61,7 +65,8 @@ export class AdminController {
       res.status(200).json(await adminService.removeMemberMedal(
         req.params.profileId,
         req.params.userMedalId,
-        req.user.id
+        req.user.id,
+        req.user.role
       ));
     } catch (error) {
       next(error);
@@ -93,7 +98,7 @@ export class AdminController {
       const { courseId } = req.body;
       if (!courseId) throw new AppError('courseId obrigatório', 400, 'COURSE_REQUIRED');
       res.status(200).json(
-        await adminService.changeMemberMainCourse(req.params.profileId, courseId, req.user.id)
+        await adminService.changeMemberMainCourse(req.params.profileId, courseId, req.user.id, req.user.role)
       );
     } catch (error) {
       next(error);
@@ -110,14 +115,7 @@ export class AdminController {
 
   async createRole(req: any, res: Response, next: NextFunction) {
     try {
-      const { code, name, description, level } = req.body;
-      if (!code || !name) throw new AppError('Código e nome obrigatórios.', 400, 'INVALID_ROLE');
-      res.status(201).json(
-        await adminService.createRole(
-          { code, name, description, level: Number(level) || 15 },
-          req.user.id
-        )
-      );
+      res.status(201).json(await adminService.createRole(req.body, req.user.id));
     } catch (error) {
       next(error);
     }
@@ -125,11 +123,7 @@ export class AdminController {
 
   async updateRolePermissions(req: any, res: Response, next: NextFunction) {
     try {
-      const { permissionIds } = req.body;
-      if (!Array.isArray(permissionIds)) {
-        throw new AppError('permissionIds deve ser um array.', 400, 'INVALID_PERMISSIONS');
-      }
-      await adminService.setRolePermissions(req.params.roleId, permissionIds, req.user.id);
+      await adminService.setRolePermissions(req.params.roleId, req.body, req.user.id);
       res.status(200).json({ ok: true });
     } catch (error) {
       next(error);

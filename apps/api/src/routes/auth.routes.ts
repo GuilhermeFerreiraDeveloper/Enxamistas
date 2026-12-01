@@ -13,10 +13,11 @@ router.post(
 );
 router.post(
   '/login',
-  rateLimit({ windowMs: 60_000, max: 15, keyPrefix: 'auth_login' }),
+  rateLimit({ windowMs: 60_000, max: 15, keyPrefix: 'auth_login', passportField: 'passport' }),
   authController.login
 );
 router.post('/logout', authController.logout);
+router.put('/password', authMiddleware, authController.changePassword);
 router.get('/me', authMiddleware, authController.me);
 
 export default router;

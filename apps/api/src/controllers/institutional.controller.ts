@@ -5,52 +5,61 @@ import { RoleHierarchy, UserRole } from '@enxamistas/shared';
 
 const service = new InstitutionalService();
 
-function streamAudioFile(filePath: string, req: Request, res: Response, next: NextFunction, isPublic = false) {
+async function streamAudioFile(filePath: string, req: Request, res: Response, next: NextFunction, isPublic = false) {
   const fs = require('fs');
-  const stat = fs.statSync(filePath);
-  const totalSize = stat.size;
-  const mimeType = 'audio/mpeg';
-  const range = req.headers.range;
+  try {
+    const stat = await fs.promises.stat(filePath);
+    const totalSize = stat.size;
+    const mimeType = 'audio/mpeg';
+    const range = req.headers.range;
 
-  const stream = (options?: { start: number; end: number }) => {
-    const audioStream = fs.createReadStream(filePath, options);
-    audioStream.on('error', (error: Error) => {
-      if (res.headersSent) {
-        res.destroy();
+    const stream = (options?: { start: number; end: number }) => {
+      const audioStream = fs.createReadStream(filePath, options);
+      audioStream.on('error', (error: Error) => {
+        if (res.headersSent) {
+          res.destroy(error);
+          return;
+        }
+        next(error);
+      });
+      req.on('close', () => { if (req.aborted) audioStream.destroy(); });
+      res.on('close', () => { if (!res.writableEnded) audioStream.destroy(); });
+      audioStream.pipe(res);
+    };
+
+    if (range) {
+      const match = range.match(/bytes=(\d+)-(\d*)/);
+      if (!match) {
+        res.status(416).setHeader('Content-Range', `bytes */${totalSize}`).end();
         return;
       }
-      next(error);
-    });
-    return audioStream.pipe(res);
-  };
 
-  if (range) {
-    const match = range.match(/bytes=(\d+)-(\d*)/);
-    if (!match) {
-      return res.status(416).setHeader('Content-Range', `bytes */${totalSize}`).end();
+      const start = parseInt(match[1], 10);
+      const end = match[2] ? Math.min(parseInt(match[2], 10), totalSize - 1) : totalSize - 1;
+      if (start >= totalSize || end < start) {
+        res.status(416).setHeader('Content-Range', `bytes */${totalSize}`).end();
+        return;
+      }
+
+      res.status(206);
+      res.setHeader('Content-Range', `bytes ${start}-${end}/${totalSize}`);
+      res.setHeader('Content-Length', String(end - start + 1));
+      res.setHeader('Accept-Ranges', 'bytes');
+      res.setHeader('Content-Type', mimeType);
+      res.setHeader('Cache-Control', isPublic ? 'public, max-age=3600' : 'private, max-age=3600');
+      stream({ start, end });
+      return;
     }
 
-    const start = parseInt(match[1], 10);
-    const end = match[2] ? Math.min(parseInt(match[2], 10), totalSize - 1) : totalSize - 1;
-    if (start >= totalSize || end < start) {
-      return res.status(416).setHeader('Content-Range', `bytes */${totalSize}`).end();
-    }
-
-    res.status(206);
-    res.setHeader('Content-Range', `bytes ${start}-${end}/${totalSize}`);
-    res.setHeader('Content-Length', String(end - start + 1));
+    res.status(200);
+    res.setHeader('Content-Length', String(totalSize));
     res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('Content-Type', mimeType);
     res.setHeader('Cache-Control', isPublic ? 'public, max-age=3600' : 'private, max-age=3600');
-    return stream({ start, end });
+    stream();
+  } catch (error) {
+    next(error);
   }
-
-  res.status(200);
-  res.setHeader('Content-Length', String(totalSize));
-  res.setHeader('Accept-Ranges', 'bytes');
-  res.setHeader('Content-Type', mimeType);
-  res.setHeader('Cache-Control', isPublic ? 'public, max-age=3600' : 'private, max-age=3600');
-  return stream();
 }
 
 function decodeHeaderValue(raw: unknown): string {
@@ -305,7 +314,7 @@ export class InstitutionalController {
         res.redirect(302, playback.url);
         return;
       }
-      streamAudioFile(playback.filePath!, req, res, next, true);
+      await streamAudioFile(playback.filePath!, req, res, next, true);
     } catch (error) {
       next(error);
     }
@@ -422,7 +431,7 @@ export class InstitutionalController {
         res.redirect(302, playback.url);
         return;
       }
-      streamAudioFile(playback.filePath!, req, res, next);
+      await streamAudioFile(playback.filePath!, req, res, next);
     } catch (error) {
       next(error);
     }
@@ -437,7 +446,7 @@ export class InstitutionalController {
         res.redirect(302, playback.url);
         return;
       }
-      streamAudioFile(playback.filePath!, req, res, next);
+      await streamAudioFile(playback.filePath!, req, res, next);
     } catch (error) {
       next(error);
     }

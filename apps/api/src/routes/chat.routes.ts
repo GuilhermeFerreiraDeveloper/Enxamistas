@@ -7,7 +7,7 @@ const router = Router();
 const chatController = new ChatController();
 
 router.get('/conversations', authMiddleware, chatController.getConversations);
-router.post('/conversations', authMiddleware, chatController.createConversation);
+router.post('/conversations', authMiddleware, rateLimit({ windowMs: 60_000, max: 10, keyPrefix: 'chat_conversation' }), chatController.createConversation);
 router.get('/conversations/:conversationId/messages', authMiddleware, chatController.getMessages);
 router.post(
   '/conversations/:conversationId/messages',

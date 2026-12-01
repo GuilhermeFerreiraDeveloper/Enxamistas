@@ -4,6 +4,7 @@ import cookieParser from 'cookie-parser';
 import { env } from './config/env';
 import { prisma } from './lib/prisma';
 import { securityHeadersMiddleware } from './middlewares/security.middleware';
+import { csrfMiddleware } from './middlewares/csrf.middleware';
 import { errorMiddleware } from './middlewares/error.middleware';
 import authRoutes from './routes/auth.routes';
 import profileRoutes from './routes/profile.routes';
@@ -20,6 +21,7 @@ import uploadRoutes from './routes/upload.routes';
 import cinematicRoutes from './routes/cinematic.routes';
 
 const app = express();
+app.disable('x-powered-by');
 
 app.set('trust proxy', 1);
 app.use(securityHeadersMiddleware);
@@ -32,6 +34,7 @@ app.use(
 
 app.use(express.json({ limit: '12mb' }));
 app.use(cookieParser());
+app.use(csrfMiddleware);
 
 app.use('/api/uploads', uploadRoutes);
 app.use('/api/v1/uploads', uploadRoutes);

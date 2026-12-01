@@ -22,6 +22,7 @@ import { useToast } from '@/contexts/ToastContext';
 import { Button } from '@/components/ui/Button';
 import { RoleBadge } from '@/components/ui/RoleBadge';
 import { RoleHierarchy, RoleLabels, UserRole } from '@enxamistas/shared';
+import { safeHref } from '@/lib/utils';
 
 type AdminTab = 'METRICS' | 'MEMBERS' | 'RBAC' | 'MODERATION' | 'PROOFS_KEYS' | 'SETTINGS_LOGS' | 'RADIO';
 
@@ -732,9 +733,11 @@ export default function AdminPage() {
                 <p className="font-bold text-white">
                   {p.profile?.name} — {p.session?.course?.name} ({p.session?.title})
                 </p>
-                <a href={p.imageUrl} target="_blank" rel="noopener noreferrer" className="text-royal-gold underline">
-                  Abrir Comprovante
-                </a>
+                {safeHref(p.imageUrl) && (
+                  <a href={safeHref(p.imageUrl)!} target="_blank" rel="noopener noreferrer" className="text-royal-gold underline">
+                    Abrir Comprovante
+                  </a>
+                )}
                 <div className="flex gap-2">
                   <Button size="sm" onClick={() => handleValidateProof(p.id, 'VALIDATED')}>
                     <CheckCircle2 size={12} /> Validar
@@ -934,8 +937,8 @@ export default function AdminPage() {
                       <p className="text-white/40">
                         Por {track.author?.name} • Passaporte #{track.author?.user?.passport || track.passport}
                       </p>
-                      {track.referenceUrl && (
-                        <a className="text-royal-gold break-all" href={track.referenceUrl} target="_blank" rel="noreferrer">
+                      {safeHref(track.referenceUrl) && (
+                        <a className="text-royal-gold break-all" href={safeHref(track.referenceUrl)!} target="_blank" rel="noreferrer">
                           {track.referenceUrl}
                         </a>
                       )}

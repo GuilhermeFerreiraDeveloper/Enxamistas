@@ -4,13 +4,14 @@ import { env } from '../config/env';
 import { prisma } from '../lib/prisma';
 
 async function loadAuthenticatedUser(token: string) {
-  const decoded = jwt.verify(token, env.JWT_SECRET) as { userId: string };
+  const decoded = jwt.verify(token, env.JWT_SECRET) as { userId: string; tokenVersion?: number };
   const user = await prisma.user.findUnique({
     where: { id: decoded.userId },
     select: {
       id: true,
       passport: true,
       role: true,
+      tokenVersion: true,
       isSuspended: true,
       suspendedReason: true,
       profile: true,
@@ -28,6 +29,9 @@ async function loadAuthenticatedUser(token: string) {
     },
   });
 
+  if (user && (decoded.tokenVersion === undefined || decoded.tokenVersion !== user.tokenVersion)) {
+    throw new Error('Session token has been revoked');
+  }
   return user;
 }
 

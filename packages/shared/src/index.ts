@@ -33,25 +33,53 @@ export const RoleLabels: Record<UserRole, string> = {
   [UserRole.CONVIDADO]: 'Convidados',
 };
 
+// --- SAFE URL HELPERS ---
+export function isSafeHttpUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw.trim());
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function safeHttpUrlSchema(message = 'URL inválida. Utilize http:// ou https://') {
+  return z.string({ required_error: message, invalid_type_error: message }).trim().max(2048, 'URL muito longa').refine(isSafeHttpUrl, message);
+}
+
+const safeOptionalHttpUrl = (message = 'URL inválida. Utilize http:// ou https://') =>
+  safeHttpUrlSchema(message).optional().or(z.literal(''));
+
+const uploadedImagePathPattern = /^uploads\/(avatars|profile|gallery|feed|events|projects)\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp|gif)$/i;
+const privateProofPathPattern = /^\/api\/uploads\/private\/proofs(?:%2F|\/)[0-9a-f-]{36}(?:%2F|\/)[0-9a-f-]{36}\.(jpg|png|webp)$/i;
+const uploadedMaterialPathPattern = /^uploads\/materials\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(pdf|jpg|png|webp)$/i;
+const uploadedAnyPathPattern = /^uploads\/[a-z]+\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.[a-z0-9]+$/i;
+
 // --- AUTH ---
 export const registerSchema = z.object({
   name: z.string().trim().min(3, 'Nome muito curto').max(80, 'Nome muito longo'),
   passport: z.string().trim().min(1, 'Passaporte obrigatório').max(32, 'Passaporte inválido'),
-  password: z.string().min(6, 'Senha deve ter no mínimo 6 caracteres').max(128),
+  password: z.string().min(8, 'Senha deve ter no mínimo 8 caracteres').max(128),
   mainCourseId: z.string().min(1, 'Curso principal obrigatório'),
 });
 
 export const loginSchema = z.object({
-  passport: z.string().trim().min(1, 'Passaporte obrigatório'),
-  password: z.string().min(1, 'Senha obrigatória'),
+  passport: z.string().trim().min(1, 'Passaporte obrigatório').max(32, 'Passaporte inválido'),
+  password: z.string().min(1, 'Senha obrigatória').max(128),
+});
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Senha atual obrigatória').max(128),
+  newPassword: z.string().min(8, 'Nova senha deve ter no mínimo 8 caracteres').max(128),
 });
 
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 
 // --- PROFILE ---
 const profileImageSchema = z.union([
-  z.string().url('URL de imagem inválida'),
+  safeHttpUrlSchema('URL de imagem inválida'),
   z.string().regex(/^uploads\/(avatars|profile)\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp)$/i, 'Caminho de imagem inválido'),
   z.literal(''),
 ]);
@@ -94,13 +122,36 @@ export const adminMemberMedalSchema = z.object({
   reason: z.string().trim().max(500).optional(),
 });
 
+const postMediaUrlSchema = z.union([
+  safeHttpUrlSchema('URL de mídia inválida'),
+  z.string().regex(uploadedImagePathPattern, 'Caminho de mídia inválido'),
+]);
+
+const materialUrlSchema = z.union([
+  safeHttpUrlSchema('URL de material inválida'),
+  z.string().regex(uploadedMaterialPathPattern, 'Caminho de material inválido'),
+]);
+
+const proofImageUrlSchema = z.union([
+  safeHttpUrlSchema('URL de comprovante inválida'),
+  z.string().regex(privateProofPathPattern, 'Caminho de comprovante inválido'),
+]);
+
+const attachmentUrlSchema = z.union([
+  safeHttpUrlSchema('URL de anexo inválida'),
+  z.string().regex(uploadedAnyPathPattern, 'Caminho de anexo inválido'),
+  z.string().regex(privateProofPathPattern, 'Caminho de anexo privado inválido'),
+]);
+
+export const uuidSchema = z.string().uuid('Identificador inválido');
+
 // --- FEED ---
 export const postSchema = z.object({
   content: z.string().trim().min(1, 'Conteúdo não pode ser vazio').max(3000),
   media: z
     .array(
       z.object({
-        url: z.string().min(1),
+        url: postMediaUrlSchema,
         type: z.enum(['IMAGE', 'VIDEO']),
       })
     )
@@ -126,6 +177,11 @@ export const reportSchema = z.object({
   description: z.string().trim().max(1000).optional(),
 });
 
+export const updateReportSchema = z.object({
+  status: z.enum(['PENDING', 'ANALYZING', 'RESOLVED', 'REJECTED']),
+  resolutionNote: z.string().trim().max(1000).optional(),
+});
+
 export type PostInput = z.infer<typeof postSchema>;
 export type CommentInput = z.infer<typeof commentSchema>;
 export type ReportInput = z.infer<typeof reportSchema>;
@@ -138,7 +194,7 @@ export const eventSchema = z.object({
   endDate: z.string().optional(),
   location: z.string().trim().min(3, 'Localização obrigatória').max(160),
   category: z.string().trim().min(2).max(60),
-  coverImage: z.string().url().optional().or(z.literal('')),
+  coverImage: z.union([safeHttpUrlSchema('URL de capa inválida'), z.string().regex(uploadedImagePathPattern), z.literal('')]).optional(),
   attractions: z.string().max(1000).optional(),
   extraInfo: z.string().max(1000).optional(),
   visibility: z.enum(['PUBLIC', 'PRIVATE']).default('PRIVATE'),
@@ -183,13 +239,13 @@ export const sessionSchema = z.object({
 
 export const materialSchema = z.object({
   title: z.string().trim().min(2).max(120),
-  url: z.string().min(1),
+  url: materialUrlSchema,
   type: z.enum(['PDF', 'LINK', 'IMAGE']),
 });
 
 export const proofSchema = z.object({
   sessionId: z.string().uuid(),
-  imageUrl: z.string().min(1),
+  imageUrl: proofImageUrlSchema,
   observation: z.string().max(1000).optional(),
 });
 
@@ -205,6 +261,34 @@ export const courseCompletionSchema = z.object({
   emitMedal: z.boolean().default(true),
 });
 
+export const createMedalSchema = z.object({
+  name: z.string().trim().min(2, 'Nome da medalha obrigatório').max(120),
+  description: z.string().trim().min(2, 'Descrição obrigatória').max(500),
+  icon: z.string().trim().max(60).optional(),
+  criteria: z.string().trim().max(500).optional(),
+});
+
+export const emitMedalSchema = z.object({
+  profileId: z.string().uuid('Perfil inválido'),
+  medalId: z.string().uuid('Medalha inválida'),
+  reason: z.string().trim().max(500).optional(),
+});
+
+export const createAchievementSchema = z.object({
+  name: z.string().trim().min(2, 'Nome da conquista obrigatório').max(120),
+  description: z.string().trim().min(2, 'Descrição obrigatória').max(500),
+  icon: z.string().trim().max(60).optional(),
+  category: z.string().trim().min(2).max(60).default('GENERAL'),
+  type: z.enum(['AUTO', 'MANUAL']).default('MANUAL'),
+  criteria: z.string().trim().max(500).optional(),
+});
+
+export const grantAchievementSchema = z.object({
+  profileId: z.string().uuid('Perfil inválido'),
+  achievementId: z.string().uuid('Conquista inválida'),
+  reason: z.string().trim().max(500).optional(),
+});
+
 export type ProofInput = z.infer<typeof proofSchema>;
 
 // --- MESSAGING ---
@@ -213,11 +297,18 @@ export const messageSchema = z.object({
   attachments: z
     .array(
       z.object({
-        url: z.string().min(1),
-        type: z.string(),
+        url: attachmentUrlSchema,
+        type: z.string().trim().min(1).max(40),
       })
     )
+    .max(5)
     .optional(),
+});
+
+export const createConversationSchema = z.object({
+  profileIds: z.array(z.string().uuid('Participante inválido')).min(1, 'Selecione pelo menos um participante').max(50),
+  name: z.string().trim().max(80).optional(),
+  isGroup: z.boolean().optional(),
 });
 
 export type MessageInput = z.infer<typeof messageSchema>;
@@ -236,9 +327,9 @@ export const announcementSchema = z.object({
 export const projectSchema = z.object({
   title: z.string().trim().min(3).max(120),
   description: z.string().trim().min(10).max(3000),
-  imageUrl: z.string().url().optional().or(z.literal('')),
+  imageUrl: z.union([safeHttpUrlSchema('URL de imagem inválida'), z.string().regex(uploadedImagePathPattern), z.literal('')]).optional(),
   category: z.string().trim().min(2).max(60),
-  link: z.string().url().optional().or(z.literal('')),
+  link: safeOptionalHttpUrl('Link do projeto inválido'),
   status: z.enum(['ACTIVE', 'COMPLETED', 'PAUSED']).default('ACTIVE'),
 });
 
@@ -254,21 +345,54 @@ export const monthlyHighlightSchema = z.object({
   description: z.string().max(1500).optional(),
   reason: z.string().trim().min(5).max(500),
   contributions: z.string().max(1500).optional(),
-  imageUrl: z.string().url().optional().or(z.literal('')),
+  imageUrl: safeOptionalHttpUrl('URL de imagem inválida'),
 });
 
 export const mansionKeyRequestSchema = z.object({
   reason: z.string().trim().min(5, 'Explique o motivo da solicitação').max(500),
 });
 
+export const reviewKeyRequestSchema = z.object({
+  status: z.enum(['APPROVED', 'REJECTED']),
+  responseNote: z.string().trim().max(500).optional(),
+});
+
+export const updateMansionSchema = z.object({
+  name: z.string().trim().min(2).max(120).optional(),
+  description: z.string().trim().max(3000).optional(),
+  coverImage: z.union([safeHttpUrlSchema('URL de capa inválida'), z.string().regex(uploadedImagePathPattern), z.literal('')]).nullable().optional(),
+  tourVideoUrl: safeOptionalHttpUrl('URL de vídeo inválida').nullable().optional(),
+  location: z.string().trim().max(160).optional(),
+  typeLabel: z.string().trim().max(60).optional(),
+  features: z.array(z.string().trim().min(1).max(80)).max(20).optional(),
+});
+
+export const addAlbumMediaSchema = z.object({
+  url: z.union([safeHttpUrlSchema('URL de mídia inválida'), z.string().regex(uploadedImagePathPattern)]),
+  type: z.enum(['IMAGE', 'VIDEO']).default('IMAGE'),
+  title: z.string().trim().max(140).optional(),
+  description: z.string().trim().max(1000).optional(),
+  environmentCategory: z.string().trim().max(60).optional(),
+  order: z.coerce.number().int().min(0).max(10000).optional(),
+});
+
 export const radioTrackSchema = z.object({
   title: z.string().trim().min(2).max(120),
   artist: z.string().trim().min(2).max(120),
   sourceType: z.enum(['AUDIO', 'YOUTUBE']).default('AUDIO'),
-  url: z.string().url().optional().or(z.literal('')),
-  youtubeUrl: z.string().url().optional().or(z.literal('')),
+  url: safeOptionalHttpUrl('URL de áudio inválida'),
+  youtubeUrl: safeOptionalHttpUrl('URL do YouTube inválida'),
   duration: z.number().int().positive().optional(),
   playlistId: z.string().uuid().optional(),
+});
+
+export const radioRequestSchema = z.object({
+  title: z.string({ required_error: 'Título da música é obrigatório.', invalid_type_error: 'Título da música deve ser um texto.' }).trim().min(2, 'Título da música deve ter pelo menos 2 caracteres.').max(120),
+  artist: z.string({ required_error: 'Artista é obrigatório.', invalid_type_error: 'Artista deve ser um texto.' }).trim().min(2, 'Artista deve ter pelo menos 2 caracteres.').max(120),
+  referenceUrl: z.preprocess(
+    (value) => value === '' ? undefined : value,
+    safeHttpUrlSchema('URL válida: informe um link http:// ou https://.').optional()
+  ),
 });
 
 // --- RÁDIO: ÁUDIO ENVIADO DO DISPOSITIVO ---
@@ -315,6 +439,46 @@ export const suspendUserSchema = z.object({
   isSuspended: z.boolean(),
   reason: z.string().max(500).optional(),
 });
+
+export const createRoleSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(2, 'Código obrigatório')
+    .max(50, 'Código muito longo')
+    .regex(/^[A-Za-z0-9_\s-]+$/, 'Código deve conter apenas letras, números, espaços ou _/-'),
+  name: z.string().trim().min(2, 'Nome obrigatório').max(80, 'Nome muito longo'),
+  description: z.string().trim().max(300).optional(),
+  level: z.coerce.number().int().min(1).max(99).default(15),
+});
+
+export const updateRolePermissionsSchema = z.object({
+  permissionIds: z.array(z.string().uuid('Permissão inválida')).max(100),
+});
+
+export const ALLOWED_SETTING_KEYS = [
+  'guestbook_public',
+  'social_instagram',
+  'social_discord',
+  'social_twitter',
+  'lore_origin',
+  'lore_philosophy',
+  'lore_culture',
+  'lore_objectives',
+] as const;
+
+export const updateSettingsSchema = z
+  .object({
+    guestbook_public: z.enum(['true', 'false']).optional(),
+    social_instagram: safeOptionalHttpUrl('URL do Instagram inválida'),
+    social_discord: safeOptionalHttpUrl('URL do Discord inválida'),
+    social_twitter: safeOptionalHttpUrl('URL do Twitter/X inválida'),
+    lore_origin: z.string().max(5000).optional(),
+    lore_philosophy: z.string().max(5000).optional(),
+    lore_culture: z.string().max(5000).optional(),
+    lore_objectives: z.string().max(5000).optional(),
+  })
+  .strict('Chave de configuração não permitida');
 
 // --- CINEMATICS & FRATERNITY RULES ---
 export const cinematicYoutubeSchema = z.object({

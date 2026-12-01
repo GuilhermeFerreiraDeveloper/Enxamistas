@@ -230,7 +230,7 @@ export class CinematicService {
   async deleteCinematic(id: string, actorUserId: string) {
     const existing = await prisma.cinematic.findUnique({
       where: { id },
-      select: { id: true, title: true },
+      select: { id: true, title: true, videoUrl: true },
     });
 
     if (!existing) {
@@ -238,6 +238,7 @@ export class CinematicService {
     }
 
     await prisma.cinematic.delete({ where: { id } });
+    await storageService.deleteObjectByUrl(existing.videoUrl);
     await AuditService.log(actorUserId, 'CINEMATIC_DELETE', 'Cinematic', {
       id: existing.id,
       title: existing.title,

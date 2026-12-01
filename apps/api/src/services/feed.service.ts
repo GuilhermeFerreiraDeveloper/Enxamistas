@@ -4,6 +4,7 @@ import { AppError } from '../errors/AppError';
 import { AuditService } from './audit.service';
 import { NotificationService } from './notification.service';
 import { env } from '../config/env';
+import { storageService } from './storage.service';
 
 const notificationService = new NotificationService();
 
@@ -120,6 +121,7 @@ export class FeedService {
     }
 
     await prisma.galleryPhoto.delete({ where: { id: photoId } });
+    await storageService.deleteObjectByUrl(photo.imageUrl);
   }
 
   async createPost(authorId: string, data: PostInput) {
@@ -252,7 +254,7 @@ export class FeedService {
   }
 
   async deletePost(postId: string, actorProfileId: string, actorUserId: string, actorRole: string) {
-    const post = await prisma.post.findUnique({ where: { id: postId } });
+    const post = await prisma.post.findUnique({ where: { id: postId }, include: { media: true } });
     if (!post) throw new AppError('Publicação não encontrada', 404, 'POST_NOT_FOUND');
 
     const isModerator =
@@ -263,6 +265,7 @@ export class FeedService {
     }
 
     await prisma.post.delete({ where: { id: postId } });
+    await Promise.all((post.media || []).map((media) => storageService.deleteObjectByUrl(media.url)));
 
     if (post.authorId !== actorProfileId) {
       await AuditService.log(actorUserId, 'FEED_MODERATE_DELETE_POST', 'Post', { postId });

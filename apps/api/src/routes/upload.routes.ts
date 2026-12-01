@@ -1,4 +1,5 @@
 import express, { Router } from 'express';
+import { Writable } from 'node:stream';
 import { authMiddleware } from '../middlewares/auth.middleware';
 import { rateLimit } from '../middlewares/rateLimit.middleware';
 import { storageService, UploadScope } from '../services/storage.service';
@@ -18,11 +19,15 @@ const VALID_SCOPES: UploadScope[] = [
   'audios',
 ];
 
-router.get('/status', authMiddleware, (_req, res) => {
+export function isPrivateProofKey(key: string) {
+  return /^proofs\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp)$/i.test(key);
+}
+
+router.get('/status', authMiddleware, rateLimit({ windowMs: 60_000, max: 30, keyPrefix: 'upload_status' }), (_req, res) => {
   res.status(200).json(storageService.getStatus());
 });
 
-router.get('/:scope(avatars|gallery|profile)/:ownerId/:filename', async (req, res, next) => {
+router.get('/:scope(avatars|gallery|profile)/:ownerId/:filename', rateLimit({ windowMs: 60_000, max: 120, keyPrefix: 'upload_read' }), async (req, res, next) => {
   try {
     const { scope, ownerId, filename } = req.params;
     if (!/^[0-9a-f-]{36}$/i.test(ownerId) || !/^[0-9a-f-]{36}\.(jpg|png|webp)$/i.test(filename)) {
@@ -34,9 +39,11 @@ router.get('/:scope(avatars|gallery|profile)/:ownerId/:filename', async (req, re
       throw new AppError('Tipo de imagem inválido no armazenamento.', 415, 'INVALID_FILE_TYPE');
     }
     res.setHeader('Content-Type', file.contentType);
+    res.setHeader('Content-Disposition', 'inline');
     res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.status(200).send(file.buffer);
+    res.status(200);
+    await file.body.pipeTo(Writable.toWeb(res));
   } catch (err) {
     next(err);
   }
@@ -47,8 +54,8 @@ router.post(
   authMiddleware,
   rateLimit({ windowMs: 60_000, max: 20, keyPrefix: 'upload' }),
   express.raw({
-    type: ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'],
-    limit: '11mb',
+    type: ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf', 'audio/mpeg', 'audio/ogg', 'audio/wav', 'audio/mp4', 'audio/aac'],
+    limit: '16mb',
   }),
   async (req: any, res, next) => {
     try {
@@ -89,10 +96,18 @@ router.post(
   }
 );
 
-router.get('/private/*', authMiddleware, async (req: any, res, next) => {
+router.get('/private/*', authMiddleware, rateLimit({ windowMs: 60_000, max: 60, keyPrefix: 'private_upload_read' }), async (req: any, res, next) => {
   try {
-    const key = decodeURIComponent(req.params[0] || '');
-    if (!key || key.includes('..')) {
+    let key: string;
+    try {
+      key = decodeURIComponent(req.params[0] || '');
+    } catch (error) {
+      if (error instanceof URIError) {
+        throw new AppError('Caminho de arquivo inválido.', 400, 'INVALID_KEY');
+      }
+      throw error;
+    }
+    if (!isPrivateProofKey(key)) {
       throw new AppError('Caminho de arquivo inválido.', 400, 'INVALID_KEY');
     }
 
@@ -106,9 +121,15 @@ router.get('/private/*', authMiddleware, async (req: any, res, next) => {
     }
 
     const file = await storageService.fetchPrivateObject(key);
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.contentType)) {
+      throw new AppError('Tipo de arquivo privado inválido.', 415, 'INVALID_FILE_TYPE');
+    }
     res.setHeader('Content-Type', file.contentType);
+    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'private, max-age=300');
-    res.status(200).send(file.buffer);
+    res.status(200);
+    await file.body.pipeTo(Writable.toWeb(res));
   } catch (err) {
     next(err);
   }

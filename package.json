@@ -15,7 +15,7 @@
     "packages/*"
   ],
   "devDependencies": {
-    "rimraf": "^5.0.0",
+    "rimraf": "^6.1.4",
     "typescript": "5.9.3"
   },
   "dependencies": {

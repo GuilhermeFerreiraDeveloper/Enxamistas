@@ -18,7 +18,7 @@ import {
 import { Navbar } from '@/components/Navbar';
 import { BeeIcon, HoneycombCrest } from '@/components/ui/BeeEmblem';
 import api from '@/lib/api';
-import { formatDate } from '@/lib/utils';
+import { formatDate, safeHref } from '@/lib/utils';
 import { FRATERNITY_RULES } from '@enxamistas/shared';
 
 const DAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -434,10 +434,12 @@ export default function Home() {
 
           {socialLinks.length > 0 ? (
             <div className="flex flex-wrap justify-center gap-8">
-              {socialLinks.map((social) => (
+              {socialLinks.map((social) => {
+                const href = safeHref(social.url);
+                return href ? (
                 <a
                   key={social.label}
-                  href={social.url}
+                  href={href}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-[10px] font-bold uppercase tracking-[0.3em] text-white/50 hover:text-royal-gold transition-colors inline-flex items-center gap-1.5"
@@ -445,7 +447,8 @@ export default function Home() {
                   {social.label}
                   <ExternalLink size={10} />
                 </a>
-              ))}
+                ) : null;
+              })}
             </div>
           ) : (
             <p className="text-[10px] uppercase tracking-[0.2em] text-white/30">

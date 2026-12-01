@@ -9,7 +9,7 @@ import { Modal } from '@/components/ui/Modal';
 import api from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
-import { formatDate } from '@/lib/utils';
+import { formatDate, safeHref } from '@/lib/utils';
 import { RoleHierarchy, UserRole } from '@enxamistas/shared';
 
 export default function ProjetosPage() {
@@ -159,9 +159,9 @@ export default function ProjetosPage() {
                   <span>
                     {p.author?.name} • {formatDate(p.createdAt)}
                   </span>
-                  {p.link && (
+                  {safeHref(p.link) && (
                     <a
-                      href={p.link}
+                      href={safeHref(p.link)!}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-royal-gold hover:underline inline-flex items-center gap-1"

@@ -24,6 +24,7 @@ model User {
   passport        String               @unique
   password        String
   role            UserRole             @default(CONVIDADO)
+  tokenVersion    Int                  @default(0)
   isSuspended     Boolean              @default(false)
   suspendedAt     DateTime?
   suspendedReason String?
@@ -32,6 +33,8 @@ model User {
   profile         Profile?
   auditLogs       AuditLog[]
   userRoles       UserRoleAssignment[]
+
+  @@index([role, isSuspended])
 }
 
 model Role {
@@ -201,6 +204,8 @@ model Post {
   reports   Report[]
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt
+
+  @@index([createdAt])
 }
 
 model PostMedia {
@@ -287,6 +292,8 @@ model Event {
   attendees   EventAttendee[]
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
+
+  @@index([visibility, status, date])
 }
 
 model EventAttendee {
@@ -468,6 +475,8 @@ model Message {
   attachments    MessageAttachment[]
   reads          MessageRead[]
   createdAt      DateTime            @default(now())
+
+  @@index([conversationId, createdAt])
 }
 
 model MessageRead {
@@ -602,6 +611,8 @@ model Notification {
   type      String // EVENT, ACADEMIC, CHAT, FEED, ADMIN
   isRead    Boolean  @default(false)
   createdAt DateTime @default(now())
+
+  @@index([profileId, isRead, createdAt])
 }
 
 model NotificationPreference {
@@ -666,6 +677,8 @@ model AuditLog {
   resource  String?
   details   Json?
   createdAt DateTime @default(now())
+
+  @@index([createdAt])
 }
 
 model Setting {

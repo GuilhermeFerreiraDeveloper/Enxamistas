@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { EventController } from '../controllers/event.controller';
 import { authMiddleware, optionalAuthMiddleware } from '../middlewares/auth.middleware';
 import { permissionMiddleware } from '../middlewares/role.middleware';
+import { rateLimit } from '../middlewares/rateLimit.middleware';
 import { UserRole } from '@enxamistas/shared';
 
 const router = Router();
@@ -25,7 +26,7 @@ router.delete(
 // Events (public visibility respected for unauthenticated callers)
 router.get('/', optionalAuthMiddleware, eventController.getAll);
 router.get('/:id', optionalAuthMiddleware, eventController.getById);
-router.post('/:id/rsvp', authMiddleware, eventController.rsvp);
+router.post('/:id/rsvp', authMiddleware, rateLimit({ windowMs: 60_000, max: 10, keyPrefix: 'event_rsvp' }), eventController.rsvp);
 
 // Leadership routes
 router.post(

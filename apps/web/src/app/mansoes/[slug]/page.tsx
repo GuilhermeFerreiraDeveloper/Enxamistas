@@ -31,6 +31,30 @@ interface AlbumMedia {
   environmentCategory?: string;
 }
 
+function getSafeTourEmbedUrl(rawUrl?: string): string | null {
+  if (!rawUrl) return null;
+  try {
+    const parsed = new URL(rawUrl);
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'youtu.be') {
+      const id = parsed.pathname.slice(1);
+      return /^[A-Za-z0-9_-]{11}$/.test(id) ? `https://www.youtube-nocookie.com/embed/${id}` : null;
+    }
+    if (host === 'youtube.com' || host === 'www.youtube.com' || host === 'm.youtube.com') {
+      const id = parsed.pathname === '/watch' ? parsed.searchParams.get('v') : parsed.pathname.match(/^\/embed\/([A-Za-z0-9_-]{11})$/)?.[1];
+      return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? `https://www.youtube-nocookie.com/embed/${id}` : null;
+    }
+    if (host === 'player.vimeo.com' && /^\/video\/\d+$/.test(parsed.pathname)) return parsed.href;
+    if (host === 'vimeo.com') {
+      const id = parsed.pathname.match(/^\/(\d+)$/)?.[1];
+      return id ? `https://player.vimeo.com/video/${id}` : null;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 interface MansionDetail {
   id: string;
   slug?: string;
@@ -218,17 +242,17 @@ export default function MansionDetailPage() {
               </h2>
               {mansion.tourVideoUrl ? (
                 <div className="aspect-video w-full bg-black border border-white/10 rounded-sm overflow-hidden">
-                  {mansion.tourVideoUrl.includes('youtube.com') ||
-                  mansion.tourVideoUrl.includes('youtu.be') ||
-                  mansion.tourVideoUrl.includes('vimeo.com') ? (
+                  {getSafeTourEmbedUrl(mansion.tourVideoUrl) ? (
                     <iframe
-                      src={mansion.tourVideoUrl}
+                      src={getSafeTourEmbedUrl(mansion.tourVideoUrl)!}
                       title={`Tour ${mansion.name}`}
                       className="w-full h-full"
                       allowFullScreen
                     />
-                  ) : (
+                  ) : /^https?:\/\//i.test(mansion.tourVideoUrl) ? (
                     <video src={mansion.tourVideoUrl} controls className="w-full h-full object-contain" />
+                  ) : (
+                    <p className="p-6 text-sm text-white/50">URL de vídeo não permitida.</p>
                   )}
                 </div>
               ) : (

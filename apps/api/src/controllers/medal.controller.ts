@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import { MedalService } from '../services/medal.service';
+import { emitMedalSchema, grantAchievementSchema } from '@enxamistas/shared';
 
 const medalService = new MedalService();
 
@@ -24,7 +25,7 @@ export class MedalController {
 
   async emitMedal(req: any, res: Response, next: NextFunction) {
     try {
-      const { profileId, medalId, reason } = req.body;
+      const { profileId, medalId, reason } = emitMedalSchema.parse(req.body);
       const userMedal = await medalService.emitMedal(
         profileId,
         medalId,
@@ -67,7 +68,7 @@ export class MedalController {
 
   async grantAchievement(req: any, res: Response, next: NextFunction) {
     try {
-      const { profileId, achievementId, reason } = req.body;
+      const { profileId, achievementId, reason } = grantAchievementSchema.parse(req.body);
       const granted = await medalService.grantAchievement(
         profileId,
         achievementId,

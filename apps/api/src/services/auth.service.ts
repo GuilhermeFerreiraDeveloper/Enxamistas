@@ -53,7 +53,7 @@ export class AuthService {
       mainCourseId: data.mainCourseId,
     });
 
-    return this.generateToken(user.id);
+    return this.generateToken(user.id, user.tokenVersion ?? 0);
   }
 
   async login(data: LoginInput) {
@@ -83,10 +83,25 @@ export class AuthService {
 
     await AuditService.log(user.id, 'AUTH_LOGIN', 'User', { passport: user.passport });
 
-    return this.generateToken(user.id);
+    return this.generateToken(user.id, user.tokenVersion ?? 0);
   }
 
-  private generateToken(userId: string) {
-    return jwt.sign({ userId }, env.JWT_SECRET, { expiresIn: '7d' });
+  async changePassword(userId: string, currentPassword: string, newPassword: string) {
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user || !(await argon2.verify(user.password, currentPassword))) {
+      throw new AppError('Senha atual incorreta.', 400, 'CURRENT_PASSWORD_INVALID');
+    }
+
+    const password = await argon2.hash(newPassword);
+    const updated = await prisma.user.update({
+      where: { id: userId },
+      data: { password, tokenVersion: { increment: 1 } },
+      select: { id: true, tokenVersion: true },
+    });
+    return this.generateToken(updated.id, updated.tokenVersion);
+  }
+
+  private generateToken(userId: string, tokenVersion: number) {
+    return jwt.sign({ userId, tokenVersion }, env.JWT_SECRET, { expiresIn: '7d' });
   }
 }

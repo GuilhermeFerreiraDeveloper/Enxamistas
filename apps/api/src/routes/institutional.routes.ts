@@ -16,7 +16,7 @@ router.get('/gallery/mansions', controller.getMansions);
 router.get('/gallery/albums', authMiddleware, controller.getAllAlbums);
 router.get('/gallery/mansions/key-requests/my', authMiddleware, controller.getMyKeyRequests);
 router.get('/gallery/mansions/:idOrSlug', controller.getAlbum);
-router.post('/gallery/mansions/:id/key-request', authMiddleware, controller.requestKey);
+router.post('/gallery/mansions/:id/key-request', authMiddleware, rateLimit({ windowMs: 300_000, max: 5, keyPrefix: 'mansion_key_request' }), controller.requestKey);
 router.put(
   '/gallery/mansions/:id',
   authMiddleware,
@@ -108,6 +108,7 @@ router.get('/radio', authMiddleware, controller.getRadio);
 router.post(
   '/radio/requests',
   authMiddleware,
+  rateLimit({ windowMs: 60_000, max: 5, keyPrefix: 'radio_request' }),
   controller.createRadioRequest
 );
 router.get(
