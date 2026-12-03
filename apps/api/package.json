@@ -33,7 +33,7 @@
     "express": "^4.21.2",
     "google-auth-library": "^11.3.4",
     "jsonwebtoken": "^9.0.1",
-    "prisma": "^5.0.0",
+    "prisma": "^7.10.1",
     "socket.io": "^4.8.4",
     "typescript": "5.9.3",
     "tz-lookup": "^6.1.25",
