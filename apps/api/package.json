@@ -35,7 +35,7 @@
     "jsonwebtoken": "^9.0.1",
     "prisma": "^5.0.0",
     "socket.io": "^4.8.4",
-    "typescript": "5.9.3",
+    "typescript": "7.0.2",
     "tz-lookup": "^6.1.25",
     "zod": "^3.22.0"
   },
