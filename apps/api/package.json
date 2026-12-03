@@ -18,7 +18,7 @@
     "@aws-sdk/client-s3": "^3.1179.0",
     "@aws-sdk/s3-request-presigner": "^3.1179.0",
     "@enxamistas/shared": "*",
-    "@prisma/client": "^5.0.0",
+    "@prisma/client": "^7.10.1",
     "@types/cookie-parser": "^1.4.3",
     "@types/cors": "^2.8.13",
     "@types/express": "^4.17.17",
